@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/progress_provider.dart';
 import 'home_screen.dart';
 import 'modules_screen.dart';
 import 'practice_screen.dart';
@@ -18,6 +19,15 @@ class _MainShellState extends State<MainShell> {
   // Tracks the active tab index (0 = Home, 1 = Learn, 2 = Practice, 3 = Profile)
   int _currentIndex = 0;
 
+  //Shared state instance that lives for the entire lifecycle of MainShell
+  final ProgressProvider _progressProvider = ProgressProvider();
+
+  @override
+  void dispose(){
+    //Always dispose ChangeNotifiers when the owning widget is removed
+    _progressProvider.dispose();
+    super.dispose();
+  }
   /// Helper method to switch tabs programmatically from child screens.
   void _switchTab(int index) {
     setState(() {
@@ -30,14 +40,15 @@ class _MainShellState extends State<MainShell> {
     // Built inside build() so we can pass the _switchTab callback to HomeScreen
     final List<Widget> screens = [
       HomeScreen(
+        progressProvider: _progressProvider,
         onNavigateToLearn: () => _switchTab(1),
         onNavigateToProfile: ()=> _switchTab(3),
         ),
-      const ModulesScreen(),
+       ModulesScreen(progressProvider: _progressProvider),
       //const Center(child: Text('Practice Quiz', style: TextStyle(fontSize: 20))),
-      const PracticeScreen(),
+       PracticeScreen(progressProvider: _progressProvider),
       //const Center(child: Text('My Progress', style: TextStyle(fontSize: 20))),
-      const ProgressScreen()
+       ProgressScreen(progressProvider: _progressProvider)
     ];
     
     return Scaffold(

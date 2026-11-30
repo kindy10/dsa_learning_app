@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/quiz_question.dart';
+import '../providers/progress_provider.dart';
 
 /// PracticeScreen provides a distraction-free multiple-choice quiz interface
-/// for testing Data Structures and Algorithms knowledge.
+/// and reports completed quizzes to ProgressProvider.
 class PracticeScreen extends StatefulWidget {
-  const PracticeScreen({super.key});
+  /// Shared progress state used to record quiz completions.
+  final ProgressProvider progressProvider;
+
+  const PracticeScreen({
+    super.key,
+    required this.progressProvider,
+  });
 
   @override
   State<PracticeScreen> createState() => _PracticeScreenState();
@@ -77,11 +84,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
   ];
 
   // Ephemeral quiz session state
-  int _currentIndex = 0;       // Current question index (0 to 9)
-  int? _selectedOptionIndex;   // Currently tapped option (null if none selected)
-  bool _hasSubmitted = false;  // True after user taps "Submit Answer"
-  bool _isCompleted = false;   // True after finishing all 10 questions
-  int _score = 0;              // Total correct answers
+  int _currentIndex = 0;
+  int? _selectedOptionIndex;
+  bool _hasSubmitted = false;
+  bool _isCompleted = false;
+  int _score = 0;
 
   /// Evaluates the selected answer and reveals feedback.
   void _handleSubmit() {
@@ -96,7 +103,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     });
   }
 
-  /// Advances to the next question or finishes the quiz on the final question.
+  /// Advances to the next question or finishes the quiz and updates ProgressProvider.
   void _handleNext() {
     setState(() {
       if (_currentIndex + 1 < _questions.length) {
@@ -105,6 +112,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
         _hasSubmitted = false;
       } else {
         _isCompleted = true;
+        // Record the completed quiz in global progress state
+        widget.progressProvider.recordQuizCompletion(
+          score: _score,
+          total: _questions.length,
+        );
       }
     });
   }
@@ -122,7 +134,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Show the summary view once all questions are completed
     if (_isCompleted) {
       return _buildCompletionView();
     }
@@ -265,11 +276,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
           const SizedBox(height: 20),
 
-          // 6. Primary Action Button ("Submit Answer" -> "Next Question")
+          // 6. Primary Action Button ("Submit Answer" -> "Next Question" / "Finish Quiz")
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              // Disabled until the user picks an option
               onPressed: _selectedOptionIndex == null
                   ? null
                   : (_hasSubmitted ? _handleNext : _handleSubmit),
@@ -291,8 +301,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
   }
 
-  /// Renders a single multiple-choice option with clear visual selection
-  /// and post-submission correct/incorrect highlighting.
+  /// Renders a single multiple-choice option with selection and feedback states.
   Widget _buildOptionCard({
     required int index,
     required String text,
@@ -301,7 +310,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final bool isSelected = _selectedOptionIndex == index;
     final bool isCorrect = index == correctIndex;
 
-    // Determine border and background colors based on quiz state
     Color borderColor = Colors.grey.shade200;
     Color backgroundColor = Colors.white;
     Color circleColor = Colors.grey.shade300;
@@ -309,14 +317,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
     Color? trailingColor;
 
     if (!_hasSubmitted) {
-      // Before submission: highlight the user's chosen option in purple
       if (isSelected) {
         borderColor = AppTheme.primaryPurple;
         backgroundColor = AppTheme.softPurple.withOpacity(0.5);
         circleColor = AppTheme.primaryPurple;
       }
     } else {
-      // After submission: reveal green for the right answer, red for a wrong choice
       if (isCorrect) {
         borderColor = Colors.green;
         backgroundColor = Colors.green.shade50;
@@ -332,11 +338,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
       }
     }
 
-    // Option letters: A, B, C, D
     final String letter = String.fromCharCode(65 + index);
 
     return InkWell(
-      // Lock selection after the user submits
       onTap: _hasSubmitted
           ? null
           : () {
@@ -358,7 +362,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
         ),
         child: Row(
           children: [
-            // Letter badge (A, B, C, D)
             Container(
               width: 30,
               height: 30,
@@ -381,8 +384,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
               ),
             ),
             const SizedBox(width: 14),
-
-            // Option text
             Expanded(
               child: Text(
                 text,
@@ -393,8 +394,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 ),
               ),
             ),
-
-            // Optional check/cross icon after submission
             if (trailingIcon != null)
               Icon(trailingIcon, color: trailingColor, size: 22),
           ],

@@ -1,136 +1,123 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/progress_provider.dart';
 
-/// Simple immutable model representing a single topic's completion percentage.
-class _TopicProgress {
-  final String title;
-  final double progress; // Value between 0.0 and 1.0 (e.g., 0.85 = 85%)
-
-  const _TopicProgress({
-    required this.title,
-    required this.progress,
-  });
-}
-
-/// ProgressScreen (Profile tab) lets students monitor their overall
-/// completion, key study statistics, and topic-by-topic mastery.
+/// ProgressScreen (Profile tab) displays live overall completion,
+/// study statistics, and topic-by-topic mastery from ProgressProvider.
 class ProgressScreen extends StatelessWidget {
-  const ProgressScreen({super.key});
+  /// Shared progress state passed down from MainShell.
+  final ProgressProvider progressProvider;
 
-  // Sample progress data for Data Structures topics
-  static const List<_TopicProgress> _dataStructuresProgress = [
-    _TopicProgress(title: 'Arrays', progress: 1.0),
-    _TopicProgress(title: 'Linked List', progress: 0.80),
-    _TopicProgress(title: 'Stacks', progress: 0.70),
-    _TopicProgress(title: 'Trees', progress: 0.50),
-  ];
-
-  // Sample progress data for Algorithms topics
-  static const List<_TopicProgress> _algorithmsProgress = [
-    _TopicProgress(title: 'Sorting (Bubble Sort)', progress: 0.90),
-    _TopicProgress(title: 'Searching', progress: 0.75),
-    _TopicProgress(title: 'Graph Algorithms', progress: 0.45),
-    _TopicProgress(title: 'Dynamic Programming', progress: 0.30),
-  ];
+  const ProgressScreen({
+    super.key,
+    required this.progressProvider,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Page Title
-          const Text(
-            'My Progress',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Keep up the great work!',
-            style: TextStyle(
-              fontSize: 15,
-              color: AppTheme.textGrey,
-            ),
-          ),
-
-          const SizedBox(height: 22),
-
-          // 2. Overall Progress Card (75% Circular Indicator)
-          _buildOverallProgressCard(),
-
-          const SizedBox(height: 20),
-
-          // 3. Statistics Cards Row (Lessons, Quizzes, Learning Time)
-          Row(
+    // Rebuilds automatically whenever ProgressProvider notifies listeners
+    return ListenableBuilder(
+      listenable: progressProvider,
+      builder: (context, _) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: _buildStatCard(
-                  icon: Icons.menu_book_rounded,
-                  value: '15',
-                  label: 'Completed\nLessons',
+              // 1. Page Title
+              const Text(
+                'My Progress',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildStatCard(
-                  icon: Icons.quiz_rounded,
-                  value: '8',
-                  label: 'Completed\nQuizzes',
+              const SizedBox(height: 6),
+              const Text(
+                'Keep up the great work!',
+                style: TextStyle(
+                  fontSize: 15,
+                  color: AppTheme.textGrey,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildStatCard(
-                  icon: Icons.access_time_rounded,
-                  value: '12h 30m',
-                  label: 'Total\nTime',
+
+              const SizedBox(height: 22),
+
+              // 2. Live Overall Progress Card (Circular Ring)
+              _buildOverallProgressCard(),
+
+              const SizedBox(height: 20),
+
+              // 3. Live Statistics Cards Row (Lessons, Quizzes, Total Time)
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildStatCard(
+                      icon: Icons.menu_book_rounded,
+                      value: '${progressProvider.completedLessons}',
+                      label: 'Completed\nLessons',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildStatCard(
+                      icon: Icons.quiz_rounded,
+                      value: '${progressProvider.completedQuizzes}',
+                      label: 'Completed\nQuizzes',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildStatCard(
+                      icon: Icons.access_time_rounded,
+                      value: progressProvider.formattedLearningTime,
+                      label: 'Total\nTime',
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 28),
+
+              // 4. Data Structures Progress Section
+              const Text(
+                'Data Structures Progress',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
                 ),
               ),
+              const SizedBox(height: 12),
+              _buildTopicProgressCard(progressProvider.dataStructuresProgress),
+
+              const SizedBox(height: 24),
+
+              // 5. Algorithms Progress Section
+              const Text(
+                'Algorithms Progress',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _buildTopicProgressCard(progressProvider.algorithmsProgress),
+
+              const SizedBox(height: 16),
             ],
           ),
-
-          const SizedBox(height: 28),
-
-          // 4. Data Structures Progress Section
-          const Text(
-            'Data Structures Progress',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildTopicProgressCard(_dataStructuresProgress),
-
-          const SizedBox(height: 24),
-
-          // 5. Algorithms Progress Section
-          const Text(
-            'Algorithms Progress',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildTopicProgressCard(_algorithmsProgress),
-
-          const SizedBox(height: 16),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  /// Builds the main purple hero card displaying a 75% circular progress ring.
+  /// Builds the main purple hero card displaying the live circular progress ring.
   Widget _buildOverallProgressCard() {
-    const double overallProgress = 0.75; // 75% overall completion
+    final double overallProgress = progressProvider.overallProgress;
+    final int percent = (overallProgress * 100).round();
 
     return Container(
       width: double.infinity,
@@ -141,7 +128,6 @@ class ProgressScreen extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Circular progress ring with "75%" centered inside
           SizedBox(
             width: 76,
             height: 76,
@@ -155,10 +141,10 @@ class ProgressScreen extends StatelessWidget {
                   valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
                   strokeCap: StrokeCap.round,
                 ),
-                const Center(
+                Center(
                   child: Text(
-                    '75%',
-                    style: TextStyle(
+                    '$percent%',
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -169,13 +155,11 @@ class ProgressScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 20),
-
-          // Motivating summary text
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Overall Progress',
                   style: TextStyle(
                     color: Colors.white,
@@ -183,10 +167,10 @@ class ProgressScreen extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
-                  'You have completed 75% of the DSA curriculum. Almost there!',
-                  style: TextStyle(
+                  'You have completed $percent% of the DSA curriculum. Keep going!',
+                  style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 13,
                     height: 1.4,
@@ -249,21 +233,22 @@ class ProgressScreen extends StatelessWidget {
     );
   }
 
-  /// Builds a grouped card listing each topic with its linear progress bar.
-  Widget _buildTopicProgressCard(List<_TopicProgress> topics) {
+  /// Builds a grouped card listing each topic from a map with its linear progress bar.
+  Widget _buildTopicProgressCard(Map<String, double> topicsMap) {
+    final entries = topicsMap.entries.toList();
+
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
-          children: List.generate(topics.length, (index) {
-            final topic = topics[index];
-            final int percent = (topic.progress * 100).round();
+          children: List.generate(entries.length, (index) {
+            final entry = entries[index];
+            final int percent = (entry.value * 100).round();
 
             return Padding(
-              // Add spacing below every item except the last one
               padding: EdgeInsets.only(
-                bottom: index == topics.length - 1 ? 0 : 16,
+                bottom: index == entries.length - 1 ? 0 : 16,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,7 +257,7 @@ class ProgressScreen extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        topic.title,
+                        entry.key,
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -293,7 +278,7 @@ class ProgressScreen extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
-                      value: topic.progress,
+                      value: entry.value,
                       minHeight: 8,
                       backgroundColor: AppTheme.softPurple,
                       valueColor: const AlwaysStoppedAnimation<Color>(
