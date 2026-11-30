@@ -82,9 +82,9 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 24),
 
               // 2. Welcome Message & Subtitle
-              const Text(
-                'Welcome Back!',
-                style: TextStyle(
+              Text(
+                'Welcome Back, ${progressProvider.userName}!',
+                style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.bold,
                   color: AppTheme.textDark,
@@ -274,7 +274,12 @@ class HomeScreen extends StatelessWidget {
   /// Builds the "Continue Learning" card showing the user's most recently visited topic.
   Widget _buildContinueLearningCard() {
     final int lastPercent = (progressProvider.lastTopicProgress * 100).round();
-
+    final bool hasStarted = progressProvider.lastTopicTitle.isNotEmpty;
+final String cardTitle =
+    hasStarted ? progressProvider.lastTopicTitle : 'Start Your First Lesson';
+final String cardSubtitle = hasStarted
+    ? '${progressProvider.lastTopicCategory} • ${(progressProvider.lastTopicProgress * 100).round()}% completed'
+    : 'Tap to explore Data Structures & Algorithms';
     return InkWell(
       onTap: onNavigateToLearn,
       borderRadius: BorderRadius.circular(16),
@@ -302,7 +307,7 @@ class HomeScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      progressProvider.lastTopicTitle,
+                      cardTitle,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -311,7 +316,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${progressProvider.lastTopicCategory} • $lastPercent% completed',
+                      cardSubtitle,
                       style: const TextStyle(
                         fontSize: 13,
                         color: AppTheme.textGrey,
