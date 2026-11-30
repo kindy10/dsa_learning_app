@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/progress_provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 /// ProgressScreen (Profile tab) displays live overall completion,
 /// study statistics, and topic-by-topic mastery from ProgressProvider.
@@ -24,22 +25,31 @@ class ProgressScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Page Title
-              const Text(
-                'My Progress',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textDark,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Keep up the great work!',
-                style: TextStyle(
-                  fontSize: 15,
-                  color: AppTheme.textGrey,
-                ),
+              // 1. Page Title & Logout Button
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'My Progress',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Log Out',
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: AppTheme.primaryPurple,
+                    ),
+                    onPressed: () async {
+                      // Signing out triggers the StreamBuilder in main.dart
+                      // and automatically returns the user to AuthScreen
+                      await FirebaseAuth.instance.signOut();
+                    },
+                  ),
+                ],
               ),
 
               const SizedBox(height: 22),
