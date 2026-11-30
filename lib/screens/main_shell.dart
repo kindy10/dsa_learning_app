@@ -28,6 +28,12 @@ class _MainShellState extends State<MainShell> {
     _progressProvider.dispose();
     super.dispose();
   }
+  @override
+  void initState(){
+    super.initState();
+    //Fetch this user's saved progress from Cloud Firestore on login
+    _progressProvider.loadUserProgress();
+  }
   /// Helper method to switch tabs programmatically from child screens.
   void _switchTab(int index) {
     setState(() {
@@ -53,7 +59,19 @@ class _MainShellState extends State<MainShell> {
     
     return Scaffold(
       body: SafeArea(
-        child: screens[_currentIndex],
+        // ListenableBuilder listens for loading completion from Firestore
+        child: ListenableBuilder(
+          listenable: _progressProvider,
+          builder: (context, _) {
+            // Show a clean loading spinner while fetching the user's Firestore doc
+            if (_progressProvider.isLoading) {
+              return const Center(
+                child: CircularProgressIndicator(color: AppTheme.primaryPurple),
+              );
+            }
+            return screens[_currentIndex];
+          },
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
@@ -85,4 +103,5 @@ class _MainShellState extends State<MainShell> {
       ),
     );
   }
+  
 }

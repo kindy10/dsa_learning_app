@@ -1,35 +1,47 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-/// ProgressProvider manages the user's global learning progress across the app.
-/// Extending ChangeNotifier allows any screen wrapped in a ListenableBuilder
-/// to rebuild automatically whenever progress changes.
+/// ProgressProvider manages the authenticated user's learning progress
+/// and synchronizes every update with Cloud Firestore under `users/{uid}`.
 class ProgressProvider extends ChangeNotifier {
-  // Tracks completion percentage (0.0 to 1.0) for each Data Structures topic
-  final Map<String, double> _dataStructuresProgress = {
-    'Arrays': 0.50,
-    'Linked List': 0.60,
-    'Stacks': 0.20,
-    'Trees': 0.10,
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  // True while fetching the user's document from Firestore on startup
+  bool _isLoading = true;
+
+  // User profile info
+  String _userName = 'Student';
+
+  // Default topic maps start at 0.0 (0%) for brand-new users
+  Map<String, double> _dataStructuresProgress = {
+    'Arrays': 0.0,
+    'Linked List': 0.0,
+    'Stacks': 0.0,
+    'Trees': 0.0,
   };
 
-  // Tracks completion percentage (0.0 to 1.0) for each Algorithms topic
-  final Map<String, double> _algorithmsProgress = {
-    'Sorting': 0.40,
-    'Searching': 0.25,
-    'Graph Algorithms': 0.10,
+  Map<String, double> _algorithmsProgress = {
+    'Sorting': 0.0,
+    'Searching': 0.0,
+    'Graph Algorithms': 0.0,
     'Dynamic Programming': 0.0,
   };
 
-  // Global study counters
-  int _completedLessons = 7;
-  int _completedQuizzes = 3;
-  int _totalLearningMinutes = 215; // e.g., 3h 35m
+  // Study counters (all start at 0 instead of fake defaults)
+  int _completedLessons = 0;
+  int _completedQuizzes = 0;
+  int _totalLearningMinutes = 0;
 
-  // Tracks the most recently opened topic for the Home Screen's "Continue Learning" card
-  String _lastTopicTitle = 'Linked List';
-  String _lastTopicCategory = 'Data Structures';
+  // Most recently opened topic (empty until the user opens their first module)
+  String _lastTopicTitle = '';
+  String _lastTopicCategory = '';
 
   // --- Read-only getters exposed to the UI ---
+
+  bool get isLoading => _isLoading;
+  String get userName => _userName;
 
   Map<String, double> get dataStructuresProgress =>
       Map.unmodifiable(_dataStructuresProgress);
@@ -42,49 +54,140 @@ class ProgressProvider extends ChangeNotifier {
   String get lastTopicTitle => _lastTopicTitle;
   String get lastTopicCategory => _lastTopicCategory;
 
-  /// Returns the progress (0.0 - 1.0) of whichever topic the user last visited.
+  /// Returns the progress (0.0 - 1.0) of the most recently visited topic.
   double get lastTopicProgress {
     return _dataStructuresProgress[_lastTopicTitle] ??
         _algorithmsProgress[_lastTopicTitle] ??
         0.0;
   }
 
-  /// Calculates the average completion across all 8 Data Structures & Algorithms topics.
+  /// Calculates average completion across all 8 DSA topics.
   double get overallProgress {
     final allValues = [
       ..._dataStructuresProgress.values,
       ..._algorithmsProgress.values,
     ];
+    if (allValues.isEmpty) return 0.0;
     final sum = allValues.reduce((a, b) => a + b);
     return sum / allValues.length;
   }
 
-  /// Formats total minutes into a readable string like "3h 35m".
+  /// Formats total learning minutes into a readable string like "0h 25m".
   String get formattedLearningTime {
     final int hours = _totalLearningMinutes ~/ 60;
     final int minutes = _totalLearningMinutes % 60;
     return '${hours}h ${minutes}m';
   }
 
-  // --- State update methods ---
+  // --- Firestore Read & Write Methods ---
+
+  /// Loads the currently signed-in user's progress document from Firestore.
+  /// If this is their first login, creates a fresh document with 0% progress.
+  Future<void> loadUserProgress() async {
+    final User? user = _auth.currentUser;
+    if (user == null) {
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final docRef = _firestore.collection('users').doc(user.uid);
+      final snapshot = await docRef.get();
+
+      if (snapshot.exists && snapshot.data() != null) {
+        final data = snapshot.data()!;
+
+        // Safely parse fields from Firestore (using fallbacks if any field is missing)
+        _userName = (data['name'] as String?)?.isNotEmpty == true
+            ? data['name'] as String
+            : (user.displayName ?? 'Student');
+        _completedLessons = (data['completedLessons'] as num?)?.toInt() ?? 0;
+        _completedQuizzes = (data['completedQuizzes'] as num?)?.toInt() ?? 0;
+        _totalLearningMinutes =
+            (data['totalLearningMinutes'] as num?)?.toInt() ?? 0;
+        _lastTopicTitle = (data['lastTopicTitle'] as String?) ?? '';
+        _lastTopicCategory = (data['lastTopicCategory'] as String?) ?? '';
+
+        // Parse nested progress maps safely (Firestore may store 0 as int instead of double)
+        if (data['dataStructuresProgress'] is Map) {
+          final rawDs = data['dataStructuresProgress'] as Map;
+          _dataStructuresProgress = {
+            for (final key in _dataStructuresProgress.keys)
+              key: (rawDs[key] as num?)?.toDouble() ?? 0.0,
+          };
+        }
+
+        if (data['algorithmsProgress'] is Map) {
+          final rawAlgo = data['algorithmsProgress'] as Map;
+          _algorithmsProgress = {
+            for (final key in _algorithmsProgress.keys)
+              key: (rawAlgo[key] as num?)?.toDouble() ?? 0.0,
+          };
+        }
+      } else {
+        // First time this user has opened the app: initialize their Firestore document
+        _userName = (user.displayName?.isNotEmpty == true)
+            ? user.displayName!
+            : 'Student';
+        await _saveToFirestore();
+      }
+    } catch (e) {
+      debugPrint('Error loading user progress from Firestore: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Writes the current in-memory state to `users/{uid}` in Cloud Firestore.
+  /// SetOptions(merge: true) updates fields safely without wiping unrelated metadata.
+  Future<void> _saveToFirestore() async {
+    final User? user = _auth.currentUser;
+    if (user == null) return;
+
+    try {
+      await _firestore.collection('users').doc(user.uid).set(
+        {
+          'name': _userName,
+          'email': user.email ?? '',
+          'completedLessons': _completedLessons,
+          'completedQuizzes': _completedQuizzes,
+          'totalLearningMinutes': _totalLearningMinutes,
+          'lastTopicTitle': _lastTopicTitle,
+          'lastTopicCategory': _lastTopicCategory,
+          'dataStructuresProgress': _dataStructuresProgress,
+          'algorithmsProgress': _algorithmsProgress,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      debugPrint('Error saving user progress to Firestore: $e');
+    }
+  }
+
+  // --- User Learning Actions ---
 
   /// Called when a student opens an interactive visualizer or module.
-  /// Increments that topic's progress (capped at 1.0) and updates "Continue Learning".
+  /// Updates UI immediately (optimistic update) and syncs to Firestore in the background.
   void recordTopicPractice({
     required String topic,
     required String category,
-    double increment = 0.20,
+    double increment = 0.25,
   }) {
     _lastTopicTitle = topic;
     _lastTopicCategory = category;
-    _totalLearningMinutes += 10; // Reward 10 minutes of active study
+    _totalLearningMinutes += 10;
 
     if (_dataStructuresProgress.containsKey(topic)) {
       final previous = _dataStructuresProgress[topic]!;
       final updated = (previous + increment).clamp(0.0, 1.0);
       _dataStructuresProgress[topic] = updated;
 
-      // Count as a newly completed lesson the first time a topic hits 100%
       if (previous < 1.0 && updated == 1.0) {
         _completedLessons++;
       }
@@ -98,17 +201,16 @@ class ProgressProvider extends ChangeNotifier {
       }
     }
 
-    // Notify all listening screens (HomeScreen & ProgressScreen) to rebuild
     notifyListeners();
+    _saveToFirestore();
   }
 
   /// Called when a student finishes a Practice quiz.
-  /// Increments quiz count and boosts overall study time.
+  /// Updates quiz count, learning time, and saves to Firestore.
   void recordQuizCompletion({required int score, required int total}) {
     _completedQuizzes++;
     _totalLearningMinutes += 15;
 
-    // Bonus: if the student scores 70%+, give a small mastery boost to Stacks & Sorting
     if (score / total >= 0.7) {
       _dataStructuresProgress['Stacks'] =
           (_dataStructuresProgress['Stacks']! + 0.15).clamp(0.0, 1.0);
@@ -117,5 +219,6 @@ class ProgressProvider extends ChangeNotifier {
     }
 
     notifyListeners();
+    _saveToFirestore();
   }
 }
