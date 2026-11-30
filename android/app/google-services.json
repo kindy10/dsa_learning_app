@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "469874985760",
+    "project_id": "dsa-learning-app-56c91",
+    "storage_bucket": "dsa-learning-app-56c91.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:469874985760:android:d10261017c90313c662545",
+        "android_client_info": {
+          "package_name": "com.example.dsa_learning_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCUam-fH7LypgRpNnvmWYLO5qEgL8oGiMM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
