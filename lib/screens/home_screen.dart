@@ -1,164 +1,168 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/progress_provider.dart';
 
 /// HomeScreen is the main dashboard of the DSA Learning App.
-/// It is a StatelessWidget for now because its data is static; later,
-/// we can connect it to a progress provider to show live user stats.
+/// It listens to ProgressProvider via ListenableBuilder so overall progress
+/// and "Continue Learning" update automatically whenever the user practices.
 class HomeScreen extends StatelessWidget {
-  /// Callback function passed from MainShell to switch to the "Learn" tab
-  /// when the user taps on Data Structures, Algorithms, or Continue Learning.
+  /// Shared progress state passed down from MainShell.
+  final ProgressProvider progressProvider;
+
+  /// Callback to switch to the "Learn" tab (index 1).
   final VoidCallback onNavigateToLearn;
-  ///Callback to switch to the "profile" tab (index 3).
+
+  /// Callback to switch to the "Profile" tab (index 3).
   final VoidCallback onNavigateToProfile;
 
   const HomeScreen({
     super.key,
+    required this.progressProvider,
     required this.onNavigateToLearn,
     required this.onNavigateToProfile,
   });
 
   @override
   Widget build(BuildContext context) {
-    // SingleChildScrollView prevents overflow errors on smaller screens
-    // by allowing the entire dashboard to scroll vertically.
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        // Aligns all child widgets to the left edge
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Top App Header ("DSA Learning")
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    // ListenableBuilder rebuilds only this screen whenever ProgressProvider notifies listeners
+    return ListenableBuilder(
+      listenable: progressProvider,
+      builder: (context, _) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // 1. Top App Header ("DSA Learning" + clickable profile icon)
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryPurple,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.code_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryPurple,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.code_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        'DSA Learning',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textDark,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'DSA Learning',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textDark,
+                  // Clickable profile avatar that redirects to the Profile tab
+                  InkWell(
+                    onTap: onNavigateToProfile,
+                    customBorder: const CircleBorder(),
+                    child: const CircleAvatar(
+                      radius: 18,
+                      backgroundColor: AppTheme.softPurple,
+                      child: Icon(
+                        Icons.person,
+                        color: AppTheme.primaryPurple,
+                        size: 20,
+                      ),
                     ),
                   ),
                 ],
               ),
-              // Subtle profile/notification placeholder icon
-              // Clickable profile avatar that redirects to the Profile tab
-              InkWell(
-                onTap: onNavigateToProfile,
-                // CircleBorder ensures the tap ripple stays neatly circular
-                customBorder: const CircleBorder(),
-                child: const CircleAvatar(
-                  radius: 18,
-                  backgroundColor: AppTheme.softPurple,
-                  child: Icon(
-                    Icons.person,
-                    color: AppTheme.primaryPurple,
-                    size: 20,
+
+              const SizedBox(height: 24),
+
+              // 2. Welcome Message & Subtitle
+              const Text(
+                'Welcome Back!',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Continue your learning journey.',
+                style: TextStyle(
+                  fontSize: 15,
+                  color: AppTheme.textGrey,
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              // 3. Live Overall Learning Progress Card
+              _buildProgressCard(),
+
+              const SizedBox(height: 24),
+
+              // 4. Main Category Cards Section
+              const Text(
+                'Explore Topics',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildCategoryCard(
+                      title: 'Data Structures',
+                      subtitle: 'Lists, Stacks, Trees',
+                      icon: Icons.account_tree_outlined,
+                      onTap: onNavigateToLearn,
+                    ),
                   ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _buildCategoryCard(
+                      title: 'Algorithms',
+                      subtitle: 'Sorting & Searching',
+                      icon: Icons.bar_chart_rounded,
+                      onTap: onNavigateToLearn,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 24),
+
+              // 5. Dynamic "Continue Learning" Section
+              const Text(
+                'Continue Learning',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
                 ),
               ),
+              const SizedBox(height: 12),
+              _buildContinueLearningCard(),
             ],
           ),
-
-          const SizedBox(height: 24),
-
-          // 2. Welcome Message & Subtitle
-          const Text(
-            'Welcome Back!',
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Continue your learning journey.',
-            style: TextStyle(
-              fontSize: 15,
-              color: AppTheme.textGrey,
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // 3. Overall Learning Progress Card (35%)
-          _buildProgressCard(),
-
-          const SizedBox(height: 24),
-
-          // 4. Main Category Cards Section
-          const Text(
-            'Explore Topics',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Row places the two category cards side by side
-          Row(
-            children: [
-              // Expanded ensures both cards share equal horizontal width
-              Expanded(
-                child: _buildCategoryCard(
-                  title: 'Data Structures',
-                  subtitle: 'Lists, Stacks, Trees',
-                  icon: Icons.account_tree_outlined,
-                  onTap: onNavigateToLearn,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _buildCategoryCard(
-                  title: 'Algorithms',
-                  subtitle: 'Sorting & Searching',
-                  icon: Icons.bar_chart_rounded,
-                  onTap: onNavigateToLearn,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 24),
-
-          // 5. "Continue Learning" Section
-          const Text(
-            'Continue Learning',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _buildContinueLearningCard(),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  /// Helper method that builds the purple overall progress card.
-  /// Breaking UI sections into private helper methods keeps build() clean and readable.
+  /// Builds the purple overall progress card using live data from ProgressProvider.
   Widget _buildProgressCard() {
-    const double progressValue = 0.35; // 35% overall progress
+    final double progressValue = progressProvider.overallProgress;
+    final int percent = (progressValue * 100).round();
 
     return Container(
       width: double.infinity,
@@ -170,10 +174,10 @@ class HomeScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
+              const Text(
                 'Overall Progress',
                 style: TextStyle(
                   color: Colors.white,
@@ -182,8 +186,8 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               Text(
-                '35%',
-                style: TextStyle(
+                '$percent%',
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
@@ -192,20 +196,19 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          // ClipRRect rounds the corners of the LinearProgressIndicator
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: const LinearProgressIndicator(
+            child: LinearProgressIndicator(
               value: progressValue,
               minHeight: 8,
               backgroundColor: Colors.white24,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
             ),
           ),
           const SizedBox(height: 10),
-          const Text(
-            '7 of 20 lessons completed',
-            style: TextStyle(
+          Text(
+            '${progressProvider.completedLessons} lessons completed',
+            style: const TextStyle(
               color: Colors.white70,
               fontSize: 13,
             ),
@@ -215,14 +218,13 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  /// Helper method for the Data Structures and Algorithms category cards.
+  /// Builds the Data Structures and Algorithms category cards.
   Widget _buildCategoryCard({
     required String title,
     required String subtitle,
     required IconData icon,
     required VoidCallback onTap,
   }) {
-    // InkWell adds a Material ripple effect when the card is tapped
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
@@ -269,8 +271,10 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  /// Helper method for the "Continue Learning" card showing the active lesson.
+  /// Builds the "Continue Learning" card showing the user's most recently visited topic.
   Widget _buildContinueLearningCard() {
+    final int lastPercent = (progressProvider.lastTopicProgress * 100).round();
+
     return InkWell(
       onTap: onNavigateToLearn,
       borderRadius: BorderRadius.circular(16),
@@ -280,7 +284,6 @@ class HomeScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              // Lesson icon badge
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -294,23 +297,22 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 14),
-              // Expanded lets the text take up remaining space without overflowing
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Linked List Basics',
-                      style: TextStyle(
+                      progressProvider.lastTopicTitle,
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: AppTheme.textDark,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
-                      'Data Structures • 60% completed',
-                      style: TextStyle(
+                      '${progressProvider.lastTopicCategory} • $lastPercent% completed',
+                      style: const TextStyle(
                         fontSize: 13,
                         color: AppTheme.textGrey,
                       ),
@@ -318,7 +320,6 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              // Forward arrow indicator
               const Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 16,

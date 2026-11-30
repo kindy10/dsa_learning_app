@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/progress_provider.dart';
+import 'algo_visualizer_screen.dart';
 import 'ds_visualizer_screen.dart';
-import 'algo_visualizer_screen.dart' ;
 
 /// Simple immutable model representing a single topic card on the Learn screen.
 class _ModuleItem {
@@ -15,9 +16,15 @@ class _ModuleItem {
 }
 
 /// ModulesScreen displays Data Structures and Algorithms in a clean,
-/// centered 2-column card layout matching the app's visual identity.
+/// centered 2-column card layout and records topic practice in ProgressProvider.
 class ModulesScreen extends StatelessWidget {
-  const ModulesScreen({super.key});
+  /// Shared progress state used to record when a user opens a module.
+  final ProgressProvider progressProvider;
+
+  const ModulesScreen({
+    super.key,
+    required this.progressProvider,
+  });
 
   // Topics shown under the "Data Structures" section
   static const List<_ModuleItem> _dataStructures = [
@@ -122,8 +129,6 @@ class ModulesScreen extends StatelessWidget {
   }
 
   /// Builds a 2-column grid of centered topic cards.
-  /// shrinkWrap + NeverScrollableScrollPhysics lets the parent
-  /// SingleChildScrollView control scrolling cleanly.
   Widget _buildModuleGrid(BuildContext context, List<_ModuleItem> items) {
     return GridView.builder(
       shrinkWrap: true,
@@ -133,7 +138,7 @@ class ModulesScreen extends StatelessWidget {
         crossAxisCount: 2,
         crossAxisSpacing: 16,
         mainAxisSpacing: 16,
-        childAspectRatio: 1.15, // Balanced rectangular card proportions
+        childAspectRatio: 1.15,
       ),
       itemBuilder: (context, index) {
         return _buildModuleCard(context, items[index]);
@@ -144,14 +149,12 @@ class ModulesScreen extends StatelessWidget {
   /// Renders a minimalist white card with a soft shadow, centered purple
   /// icon container, and centered topic label.
   Widget _buildModuleCard(BuildContext context, _ModuleItem item) {
-    // Normalize title for comparison (removes line breaks like in Dynamic\nProgramming)
     final String cleanTitle = item.title.replaceAll('\n', ' ');
 
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        // Soft, subtle drop shadow instead of a hard border
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -166,8 +169,12 @@ class ModulesScreen extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () {
-            // Open the interactive Linked List visualizer when Linked List is tapped
+            // Open the interactive Linked List visualizer and record progress
             if (cleanTitle == 'Linked List') {
+              progressProvider.recordTopicPractice(
+                topic: 'Linked List',
+                category: 'Data Structures',
+              );
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -176,8 +183,13 @@ class ModulesScreen extends StatelessWidget {
               );
               return;
             }
-            // Open the interactive Bubble Sort visualizer when Sorting is tapped
+
+            // Open the interactive Bubble Sort visualizer and record progress
             if (cleanTitle == 'Sorting') {
+              progressProvider.recordTopicPractice(
+                topic: 'Sorting',
+                category: 'Algorithms',
+              );
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -186,6 +198,7 @@ class ModulesScreen extends StatelessWidget {
               );
               return;
             }
+
             // Temporary feedback for topics not yet implemented
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -199,7 +212,6 @@ class ModulesScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Soft purple rounded icon badge
                 Container(
                   width: 54,
                   height: 54,
@@ -214,8 +226,6 @@ class ModulesScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-
-                // Centered topic label
                 Text(
                   item.title,
                   textAlign: TextAlign.center,
