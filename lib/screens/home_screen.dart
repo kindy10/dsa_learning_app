@@ -273,7 +273,7 @@ class HomeScreen extends StatelessWidget {
 
   /// Builds the "Continue Learning" card showing the user's most recently visited topic.
   Widget _buildContinueLearningCard() {
-    final int lastPercent = (progressProvider.lastTopicProgress * 100).round();
+    //final int lastPercent = (progressProvider.lastTopicProgress * 100).round();
     final bool hasStarted = progressProvider.lastTopicTitle.isNotEmpty;
 final String cardTitle =
     hasStarted ? progressProvider.lastTopicTitle : 'Start Your First Lesson';

@@ -4,6 +4,7 @@ import '../providers/progress_provider.dart';
 import 'algo_visualizer_screen.dart';
 import 'ds_visualizer_screen.dart';
 import 'arrays_visualizer_screen.dart';
+import 'stacks_visualizer_screen.dart';
 
 /// Simple immutable model representing a single topic card on the Learn screen.
 class _ModuleItem {
@@ -170,6 +171,35 @@ class ModulesScreen extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () {
+
+            // Open the interactive Arrays visualizer and record progress
+            if (cleanTitle == 'Arrays') {
+              progressProvider.recordTopicPractice(
+                topic: 'Arrays',
+                category: 'Data Structures',
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ArraysVisualizerScreen(),
+                ),
+              );
+              return;
+            }
+            // Open the interactive Stacks visualizer and record progress
+            if (cleanTitle == 'Stacks') {
+              progressProvider.recordTopicPractice(
+                topic: 'Stacks',
+                category: 'Data Structures',
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const StacksVisualizerScreen(),
+                ),
+              );
+              return;
+            }
             // Open the interactive Linked List visualizer and record progress
             if (cleanTitle == 'Linked List') {
               progressProvider.recordTopicPractice(
@@ -195,20 +225,6 @@ class ModulesScreen extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => const AlgoVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-            // Open the interactive Arrays visualizer and record progress
-            if (cleanTitle == 'Arrays') {
-              progressProvider.recordTopicPractice(
-                topic: 'Arrays',
-                category: 'Data Structures',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const ArraysVisualizerScreen(),
                 ),
               );
               return;
