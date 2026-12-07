@@ -7,6 +7,7 @@ import 'arrays_visualizer_screen.dart';
 import 'stacks_visualizer_screen.dart';
 import 'searching_visualizer_screen.dart';
 import 'trees_visualizer_screen.dart';
+import 'graph_visualizer_screen.dart';
 
 /// Simple immutable model representing a single topic card on the Learn screen.
 class _ModuleItem {
@@ -255,6 +256,20 @@ class ModulesScreen extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => const SearchingVisualizerScreen(),
+                ),
+              );
+              return;
+            }
+            // Open the interactive Graph (BFS/DFS) visualizer and record progress
+            if (cleanTitle == 'Graph Algorithms') {
+              progressProvider.recordTopicPractice(
+                topic: 'Graph Algorithms',
+                category: 'Algorithms',
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const GraphVisualizerScreen(),
                 ),
               );
               return;
