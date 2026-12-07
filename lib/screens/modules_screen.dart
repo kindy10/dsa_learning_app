@@ -8,6 +8,7 @@ import 'stacks_visualizer_screen.dart';
 import 'searching_visualizer_screen.dart';
 import 'trees_visualizer_screen.dart';
 import 'graph_visualizer_screen.dart';
+import 'dp_visualizer_screen.dart';
 
 /// Simple immutable model representing a single topic card on the Learn screen.
 class _ModuleItem {
@@ -270,6 +271,20 @@ class ModulesScreen extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => const GraphVisualizerScreen(),
+                ),
+              );
+              return;
+            }
+            // Open the interactive Dynamic Programming visualizer and record progress
+            if (cleanTitle == 'Dynamic Programming') {
+              progressProvider.recordTopicPractice(
+                topic: 'Dynamic Programming',
+                category: 'Algorithms',
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const DpVisualizerScreen(),
                 ),
               );
               return;
