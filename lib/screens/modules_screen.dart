@@ -6,6 +6,7 @@ import 'ds_visualizer_screen.dart';
 import 'arrays_visualizer_screen.dart';
 import 'stacks_visualizer_screen.dart';
 import 'searching_visualizer_screen.dart';
+import 'trees_visualizer_screen.dart';
 
 /// Simple immutable model representing a single topic card on the Learn screen.
 class _ModuleItem {
@@ -197,6 +198,20 @@ class ModulesScreen extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => const StacksVisualizerScreen(),
+                ),
+              );
+              return;
+            }
+            // Open the interactive Binary Search Tree visualizer and record progress
+            if (cleanTitle == 'Trees') {
+              progressProvider.recordTopicPractice(
+                topic: 'Trees',
+                category: 'Data Structures',
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const TreesVisualizerScreen(),
                 ),
               );
               return;
