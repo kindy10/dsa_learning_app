@@ -5,6 +5,7 @@ import 'algo_visualizer_screen.dart';
 import 'ds_visualizer_screen.dart';
 import 'arrays_visualizer_screen.dart';
 import 'stacks_visualizer_screen.dart';
+import 'searching_visualizer_screen.dart';
 
 /// Simple immutable model representing a single topic card on the Learn screen.
 class _ModuleItem {
@@ -225,6 +226,20 @@ class ModulesScreen extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => const AlgoVisualizerScreen(),
+                ),
+              );
+              return;
+            }
+            // Open the interactive Binary Search visualizer and record progress
+            if (cleanTitle == 'Searching') {
+              progressProvider.recordTopicPractice(
+                topic: 'Searching',
+                category: 'Algorithms',
+              );
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const SearchingVisualizerScreen(),
                 ),
               );
               return;
