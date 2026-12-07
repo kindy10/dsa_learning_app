@@ -9,6 +9,8 @@ import 'searching_visualizer_screen.dart';
 import 'trees_visualizer_screen.dart';
 import 'graph_visualizer_screen.dart';
 import 'dp_visualizer_screen.dart';
+import '../models/topic_lesson.dart';
+import 'topic_hub_screen.dart';
 
 /// Simple immutable model representing a single topic card on the Learn screen.
 class _ModuleItem {
@@ -175,128 +177,31 @@ class ModulesScreen extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () {
+            final lesson = TopicLessonsRepository.lessons[cleanTitle];
+            final Map<String, WidgetBuilder> visualizers = {
+              'Arrays': (_) => const ArraysVisualizerScreen(),
+              'Linked List': (_) => const DsVisualizerScreen(),
+              'Stacks': (_) => const StacksVisualizerScreen(),
+              'Trees': (_) => const TreesVisualizerScreen(),
+              'Sorting': (_) => const AlgoVisualizerScreen(),
+              'Searching': (_) => const SearchingVisualizerScreen(),
+              'Graph Algorithms': (_) => const GraphVisualizerScreen(),
+              'Dynamic Programming': (_) => const DpVisualizerScreen(),
+            };
 
-            // Open the interactive Arrays visualizer and record progress
-            if (cleanTitle == 'Arrays') {
-              progressProvider.recordTopicPractice(
-                topic: 'Arrays',
-                category: 'Data Structures',
-              );
+            final visualizerBuilder = visualizers[cleanTitle];
+            if (lesson != null && visualizerBuilder != null) {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const ArraysVisualizerScreen(),
+                  builder: (_) => TopicHubScreen(
+                    lesson: lesson,
+                    progressProvider: progressProvider,
+                    visualizerBuilder: visualizerBuilder,
+                  ),
                 ),
               );
-              return;
             }
-            // Open the interactive Stacks visualizer and record progress
-            if (cleanTitle == 'Stacks') {
-              progressProvider.recordTopicPractice(
-                topic: 'Stacks',
-                category: 'Data Structures',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const StacksVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-            // Open the interactive Binary Search Tree visualizer and record progress
-            if (cleanTitle == 'Trees') {
-              progressProvider.recordTopicPractice(
-                topic: 'Trees',
-                category: 'Data Structures',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const TreesVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-            // Open the interactive Linked List visualizer and record progress
-            if (cleanTitle == 'Linked List') {
-              progressProvider.recordTopicPractice(
-                topic: 'Linked List',
-                category: 'Data Structures',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const DsVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-
-            // Open the interactive Bubble Sort visualizer and record progress
-            if (cleanTitle == 'Sorting') {
-              progressProvider.recordTopicPractice(
-                topic: 'Sorting',
-                category: 'Algorithms',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const AlgoVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-            // Open the interactive Binary Search visualizer and record progress
-            if (cleanTitle == 'Searching') {
-              progressProvider.recordTopicPractice(
-                topic: 'Searching',
-                category: 'Algorithms',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const SearchingVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-            // Open the interactive Graph (BFS/DFS) visualizer and record progress
-            if (cleanTitle == 'Graph Algorithms') {
-              progressProvider.recordTopicPractice(
-                topic: 'Graph Algorithms',
-                category: 'Algorithms',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const GraphVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-            // Open the interactive Dynamic Programming visualizer and record progress
-            if (cleanTitle == 'Dynamic Programming') {
-              progressProvider.recordTopicPractice(
-                topic: 'Dynamic Programming',
-                category: 'Algorithms',
-              );
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const DpVisualizerScreen(),
-                ),
-              );
-              return;
-            }
-
-            // Temporary feedback for topics not yet implemented
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('$cleanTitle coming soon!'),
-                duration: const Duration(seconds: 1),
-              ),
-            );
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
