@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 
-/// Immutable snapshot of a single step in Binary Search.
+/// Immutable snapshot of a single step in Binary Search or Linear Search.
 class _SearchStep {
   final int low;
   final int mid;
@@ -21,9 +21,9 @@ class _SearchStep {
   });
 }
 
-/// SearchingVisualizerScreen demonstrates Binary Search on a sorted array.
-/// Students can pick a target value and step forward/backward or auto-play
-/// to see how LOW, MID, and HIGH pointers halve the search space each step.
+/// SearchingVisualizerScreen lets students compare Binary Search O(log n)
+/// and Linear Search O(n) on the same sorted array with custom targets
+/// and full step-by-step playback controls.
 class SearchingVisualizerScreen extends StatefulWidget {
   const SearchingVisualizerScreen({super.key});
 
@@ -33,10 +33,11 @@ class SearchingVisualizerScreen extends StatefulWidget {
 }
 
 class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
-  // Sorted array required for Binary Search
+  // Sorted array so both Binary Search and Linear Search can run on the same data
   static const List<int> _sortedArray = [4, 11, 18, 25, 33, 42, 57, 68, 81];
 
   int _target = 42;
+  bool _isBinarySearch = true; // true = Binary Search, false = Linear Search
   late List<_SearchStep> _steps;
   int _currentStepIndex = 0;
   bool _isPlaying = false;
@@ -45,7 +46,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
   @override
   void initState() {
     super.initState();
-    _steps = _generateSteps(_target);
+    _steps = _generateStepsForCurrentMode(_target);
   }
 
   @override
@@ -54,8 +55,15 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
     super.dispose();
   }
 
+  /// Dispatches step generation based on the active search mode.
+  List<_SearchStep> _generateStepsForCurrentMode(int target) {
+    return _isBinarySearch
+        ? _generateBinarySteps(target)
+        : _generateLinearSteps(target);
+  }
+
   /// Precomputes every Binary Search step for the given target.
-  List<_SearchStep> _generateSteps(int target) {
+  List<_SearchStep> _generateBinarySteps(int target) {
     final List<_SearchStep> steps = [];
     int low = 0;
     int high = _sortedArray.length - 1;
@@ -72,7 +80,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
             high: high,
             found: true,
             explanation:
-                'Found target $target at index [$mid]! (arr[$mid] == $target)',
+                'Found target $target at index [$mid] in ${steps.length + 1} step(s)!',
           ),
         );
         return steps;
@@ -114,6 +122,60 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
     return steps;
   }
 
+  /// Precomputes every Linear Search step for the given target.
+  List<_SearchStep> _generateLinearSteps(int target) {
+    final List<_SearchStep> steps = [];
+
+    for (int i = 0; i < _sortedArray.length; i++) {
+      if (_sortedArray[i] == target) {
+        steps.add(
+          _SearchStep(
+            low: i,
+            mid: i,
+            high: _sortedArray.length - 1,
+            found: true,
+            explanation:
+                'Found target $target at index [$i] after ${i + 1} check(s)!',
+          ),
+        );
+        return steps;
+      }
+
+      steps.add(
+        _SearchStep(
+          low: i,
+          mid: i,
+          high: _sortedArray.length - 1,
+          explanation:
+              'Check index [$i]: arr[$i] (${_sortedArray[i]}) != $target → move next.',
+        ),
+      );
+    }
+
+    steps.add(
+      _SearchStep(
+        low: _sortedArray.length,
+        mid: -1,
+        high: _sortedArray.length - 1,
+        notFound: true,
+        explanation:
+            'Reached end of array. Target $target not found after ${_sortedArray.length} checks.',
+      ),
+    );
+    return steps;
+  }
+
+  /// Switches between Binary Search and Linear Search and resets playback.
+  void _toggleSearchMode(bool isBinary) {
+    if (_isBinarySearch == isBinary) return;
+    _pause();
+    setState(() {
+      _isBinarySearch = isBinary;
+      _steps = _generateStepsForCurrentMode(_target);
+      _currentStepIndex = 0;
+    });
+  }
+
   /// Prompts the user for a custom target integer to search for.
   Future<void> _promptForTarget() async {
     _pause();
@@ -129,7 +191,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
           keyboardType: TextInputType.number,
           autofocus: true,
           decoration: InputDecoration(
-            hintText: 'Enter an integer (e.g. 57 or 30)',
+            hintText: 'Enter an integer (e.g. 81 or 30)',
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
@@ -152,7 +214,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
     if (newTarget != null) {
       setState(() {
         _target = newTarget;
-        _steps = _generateSteps(_target);
+        _steps = _generateStepsForCurrentMode(_target);
         _currentStepIndex = 0;
       });
     }
@@ -162,12 +224,11 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
     if (_isPlaying) {
       _pause();
     } else {
-      // Restart from step 0 if already at the end
       if (_currentStepIndex >= _steps.length - 1) {
         setState(() => _currentStepIndex = 0);
       }
       setState(() => _isPlaying = true);
-      _timer = Timer.periodic(const Duration(milliseconds: 1100), (timer) {
+      _timer = Timer.periodic(const Duration(milliseconds: 950), (timer) {
         if (_currentStepIndex < _steps.length - 1) {
           setState(() => _currentStepIndex++);
         } else {
@@ -215,27 +276,19 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Algorithm Pill & Target Selector
+              // 1. Algorithm Mode Toggle (Binary vs Linear) & Target Selector
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.softPurple,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Text(
-                      'Binary Search',
-                      style: TextStyle(
-                        color: AppTheme.primaryPurple,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Binary')),
+                      ButtonSegment(value: false, label: Text('Linear')),
+                    ],
+                    selected: {_isBinarySearch},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (selection) =>
+                        _toggleSearchMode(selection.first),
                   ),
                   ActionChip(
                     avatar: const Icon(
@@ -282,7 +335,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
                       ),
                       const SizedBox(height: 20),
 
-                      // Sorted Array Cells with LOW / MID / HIGH indicators
+                      // Array Cells with active pointer indicators
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
@@ -368,7 +421,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
 
               const SizedBox(height: 18),
 
-              // 4. Complexity Card
+              // 4. Dynamic Complexity Card
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
@@ -376,22 +429,22 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
                   color: AppTheme.softPurple.withOpacity(0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     Column(
                       children: [
-                        Text(
+                        const Text(
                           'Time Complexity',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppTheme.textGrey,
                           ),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
-                          'O(log n)',
-                          style: TextStyle(
+                          _isBinarySearch ? 'O(log n)' : 'O(n)',
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             color: AppTheme.primaryPurple,
@@ -399,7 +452,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
                         ),
                       ],
                     ),
-                    Column(
+                    const Column(
                       children: [
                         Text(
                           'Space Complexity',
@@ -430,17 +483,21 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
   }
 
   /// Builds a single array cell with dimmed styling for eliminated elements
-  /// and pointer tags (L, M, H) underneath.
+  /// and pointer tags (L/M/H for Binary Search, i for Linear Search).
   Widget _buildCell(int index, _SearchStep step) {
     final bool inRange =
         !step.notFound && index >= step.low && index <= step.high;
-    final bool isMid = index == step.mid;
-    final bool isFound = isMid && step.found;
+    final bool isCurrent = index == step.mid;
+    final bool isFound = isCurrent && step.found;
 
     final List<String> pointers = [];
-    if (!step.notFound && index == step.low) pointers.add('L');
-    if (isMid) pointers.add('M');
-    if (!step.notFound && index == step.high) pointers.add('H');
+    if (_isBinarySearch) {
+      if (!step.notFound && index == step.low) pointers.add('L');
+      if (isCurrent) pointers.add('M');
+      if (!step.notFound && index == step.high) pointers.add('H');
+    } else {
+      if (isCurrent) pointers.add('i');
+    }
 
     Color bgColor = Colors.white;
     Color textColor = AppTheme.textDark;
@@ -450,7 +507,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
       bgColor = Colors.green;
       textColor = Colors.white;
       borderColor = Colors.green;
-    } else if (isMid) {
+    } else if (isCurrent) {
       bgColor = AppTheme.primaryPurple;
       textColor = Colors.white;
       borderColor = AppTheme.primaryPurple;
@@ -475,7 +532,10 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
             decoration: BoxDecoration(
               color: bgColor,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: borderColor, width: isMid ? 2 : 1.5),
+              border: Border.all(
+                color: borderColor,
+                width: isCurrent ? 2 : 1.5,
+              ),
             ),
             child: Text(
               '${_sortedArray[index]}',

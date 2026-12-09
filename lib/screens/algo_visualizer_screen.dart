@@ -1,10 +1,26 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
-import '../models/algorithm_step.dart';
 
-/// AlgoVisualizerScreen visually demonstrates how Bubble Sort works
-/// using vertical bars, comparison highlights, and playback controls.
+enum _SortAlgorithm { bubble, selection, insertion }
+
+/// Immutable snapshot of a single step in a sorting algorithm.
+class _SortStep {
+  final List<int> values;
+  final Set<int> comparingIndices;
+  final Set<int> sortedIndices;
+  final String explanation;
+
+  const _SortStep({
+    required this.values,
+    required this.comparingIndices,
+    required this.sortedIndices,
+    required this.explanation,
+  });
+}
+
+/// AlgoVisualizerScreen demonstrates Bubble Sort, Selection Sort, and
+/// Insertion Sort on the same dataset with Play/Pause and Step Back/Forward.
 class AlgoVisualizerScreen extends StatefulWidget {
   const AlgoVisualizerScreen({super.key});
 
@@ -13,190 +29,305 @@ class AlgoVisualizerScreen extends StatefulWidget {
 }
 
 class _AlgoVisualizerScreenState extends State<AlgoVisualizerScreen> {
-  // Initial unsorted array to visualize
   static const List<int> _initialArray = [64, 34, 25, 12, 22, 11, 90];
 
-  // Precomputed list of every step in the Bubble Sort execution
-  late final List<AlgorithmStep> _steps;
-
-  // Tracks which snapshot is currently displayed
+  _SortAlgorithm _selectedAlgo = _SortAlgorithm.bubble;
+  late List<_SortStep> _steps;
   int _currentStepIndex = 0;
-
-  // Timer drives automatic playback when the user presses Play
-  Timer? _timer;
   bool _isPlaying = false;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    // Generate all Bubble Sort snapshots once when the screen opens
-    _steps = _generateBubbleSortSteps(_initialArray);
+    _steps = _generateSteps(_selectedAlgo);
   }
 
   @override
   void dispose() {
-    // Always cancel timers in dispose() to prevent memory leaks
     _timer?.cancel();
     super.dispose();
   }
 
-  /// Runs Bubble Sort on a copy of the array and records an immutable
-  /// AlgorithmStep snapshot for every comparison and swap.
-  List<AlgorithmStep> _generateBubbleSortSteps(List<int> input) {
-    final List<int> arr = List<int>.from(input);
-    final List<AlgorithmStep> steps = [];
-    final Set<int> sorted = {};
-    final int n = arr.length;
+  /// Generates precomputed snapshots for the selected sorting algorithm.
+  List<_SortStep> _generateSteps(_SortAlgorithm algo) {
+    switch (algo) {
+      case _SortAlgorithm.bubble:
+        return _generateBubbleSortSteps();
+      case _SortAlgorithm.selection:
+        return _generateSelectionSortSteps();
+      case _SortAlgorithm.insertion:
+        return _generateInsertionSortSteps();
+    }
+  }
 
-    // Step 0: Initial unsorted state
+  List<_SortStep> _generateBubbleSortSteps() {
+    final arr = List<int>.from(_initialArray);
+    final steps = <_SortStep>[];
+    final sorted = <int>{};
+
     steps.add(
-      AlgorithmStep(
-        values: List<int>.from(arr),
-        explanation: 'Press Play to start Bubble Sort.',
+      _SortStep(
+        values: List.from(arr),
+        comparingIndices: const {},
+        sortedIndices: const {},
+        explanation: 'Bubble Sort: repeatedly swap adjacent out-of-order elements.',
       ),
     );
 
-    for (int i = 0; i < n - 1; i++) {
-      for (int j = 0; j < n - i - 1; j++) {
-        // Record the comparison step
+    for (int i = 0; i < arr.length - 1; i++) {
+      for (int j = 0; j < arr.length - i - 1; j++) {
         steps.add(
-          AlgorithmStep(
-            values: List<int>.from(arr),
+          _SortStep(
+            values: List.from(arr),
             comparingIndices: {j, j + 1},
-            sortedIndices: Set<int>.from(sorted),
-            explanation: 'Comparing ${arr[j]} and ${arr[j + 1]}...',
+            sortedIndices: Set.from(sorted),
+            explanation: 'Compare ${arr[j]} and ${arr[j + 1]}.',
           ),
         );
 
-        // Swap if the left element is greater than the right element
         if (arr[j] > arr[j + 1]) {
-          final int temp = arr[j];
+          final temp = arr[j];
           arr[j] = arr[j + 1];
           arr[j + 1] = temp;
 
-          // Record the post-swap step
           steps.add(
-            AlgorithmStep(
-              values: List<int>.from(arr),
+            _SortStep(
+              values: List.from(arr),
               comparingIndices: {j, j + 1},
-              sortedIndices: Set<int>.from(sorted),
+              sortedIndices: Set.from(sorted),
               explanation: 'Swapped ${arr[j + 1]} and ${arr[j]}.',
             ),
           );
         }
       }
-      // After each full pass, the largest unsorted element is in its final spot
-      sorted.add(n - i - 1);
+      sorted.add(arr.length - 1 - i);
     }
-
-    // Mark the very first element as sorted too
     sorted.add(0);
 
-    // Final sorted state
     steps.add(
-      AlgorithmStep(
-        values: List<int>.from(arr),
-        sortedIndices: Set<int>.from(sorted),
-        explanation: 'Array is completely sorted!',
+      _SortStep(
+        values: List.from(arr),
+        comparingIndices: const {},
+        sortedIndices: Set.from(sorted),
+        explanation: 'Bubble Sort complete! Array is sorted.',
       ),
     );
-
     return steps;
   }
 
-  /// Starts stepping through the precomputed snapshots automatically.
-  void _handlePlay() {
-    if (_isPlaying) return;
+  List<_SortStep> _generateSelectionSortSteps() {
+    final arr = List<int>.from(_initialArray);
+    final steps = <_SortStep>[];
+    final sorted = <int>{};
 
-    // If already at the end, restart from step 0
-    if (_currentStepIndex >= _steps.length - 1) {
-      setState(() => _currentStepIndex = 0);
-    }
+    steps.add(
+      _SortStep(
+        values: List.from(arr),
+        comparingIndices: const {},
+        sortedIndices: const {},
+        explanation: 'Selection Sort: find the minimum element and place it at the front.',
+      ),
+    );
 
-    setState(() => _isPlaying = true);
-
-    _timer = Timer.periodic(const Duration(milliseconds: 550), (timer) {
-      if (_currentStepIndex < _steps.length - 1) {
-        setState(() => _currentStepIndex++);
-      } else {
-        // Stop automatically once sorting finishes
-        _handlePause();
+    for (int i = 0; i < arr.length - 1; i++) {
+      int minIdx = i;
+      for (int j = i + 1; j < arr.length; j++) {
+        steps.add(
+          _SortStep(
+            values: List.from(arr),
+            comparingIndices: {minIdx, j},
+            sortedIndices: Set.from(sorted),
+            explanation:
+                'Current min is ${arr[minIdx]} (idx $minIdx). Comparing with ${arr[j]}.',
+          ),
+        );
+        if (arr[j] < arr[minIdx]) {
+          minIdx = j;
+        }
       }
-    });
-  }
 
-  /// Pauses the playback timer while keeping the current step visible.
-  void _handlePause() {
-    _timer?.cancel();
-    if (mounted) {
-      setState(() => _isPlaying = false);
+      if (minIdx != i) {
+        final temp = arr[i];
+        arr[i] = arr[minIdx];
+        arr[minIdx] = temp;
+        steps.add(
+          _SortStep(
+            values: List.from(arr),
+            comparingIndices: {i, minIdx},
+            sortedIndices: Set.from(sorted),
+            explanation: 'Placed minimum ${arr[i]} into position [$i].',
+          ),
+        );
+      }
+      sorted.add(i);
     }
+    sorted.add(arr.length - 1);
+
+    steps.add(
+      _SortStep(
+        values: List.from(arr),
+        comparingIndices: const {},
+        sortedIndices: Set.from(sorted),
+        explanation: 'Selection Sort complete! Array is sorted.',
+      ),
+    );
+    return steps;
   }
 
-  /// Stops playback and resets the bars back to the initial unsorted array.
-  void _handleReset() {
-    _timer?.cancel();
+  List<_SortStep> _generateInsertionSortSteps() {
+    final arr = List<int>.from(_initialArray);
+    final steps = <_SortStep>[];
+    final sorted = <int>{0};
+
+    steps.add(
+      _SortStep(
+        values: List.from(arr),
+        comparingIndices: const {},
+        sortedIndices: Set.from(sorted),
+        explanation: 'Insertion Sort: insert each element into its correct spot on the left.',
+      ),
+    );
+
+    for (int i = 1; i < arr.length; i++) {
+      int j = i;
+      while (j > 0 && arr[j - 1] > arr[j]) {
+        steps.add(
+          _SortStep(
+            values: List.from(arr),
+            comparingIndices: {j - 1, j},
+            sortedIndices: Set.from(sorted),
+            explanation: '${arr[j]} < ${arr[j - 1]} → shift ${arr[j - 1]} right.',
+          ),
+        );
+        final temp = arr[j];
+        arr[j] = arr[j - 1];
+        arr[j - 1] = temp;
+        j--;
+      }
+      sorted.add(i);
+      steps.add(
+        _SortStep(
+          values: List.from(arr),
+          comparingIndices: {j},
+          sortedIndices: Set.from(sorted),
+          explanation: 'Inserted ${arr[j]} into sorted prefix [0..$i].',
+        ),
+      );
+    }
+
+    steps.add(
+      _SortStep(
+        values: List.from(arr),
+        comparingIndices: const {},
+        sortedIndices: {for (int i = 0; i < arr.length; i++) i},
+        explanation: 'Insertion Sort complete! Array is sorted.',
+      ),
+    );
+    return steps;
+  }
+
+  void _selectAlgorithm(_SortAlgorithm algo) {
+    if (_selectedAlgo == algo) return;
+    _pause();
     setState(() {
-      _isPlaying = false;
+      _selectedAlgo = algo;
+      _steps = _generateSteps(algo);
       _currentStepIndex = 0;
     });
   }
 
+  void _togglePlayPause() {
+    if (_isPlaying) {
+      _pause();
+    } else {
+      if (_currentStepIndex >= _steps.length - 1) {
+        setState(() => _currentStepIndex = 0);
+      }
+      setState(() => _isPlaying = true);
+      _timer = Timer.periodic(const Duration(milliseconds: 550), (timer) {
+        if (_currentStepIndex < _steps.length - 1) {
+          setState(() => _currentStepIndex++);
+        } else {
+          _pause();
+        }
+      });
+    }
+  }
+
+  void _pause() {
+    _timer?.cancel();
+    if (_isPlaying) {
+      setState(() => _isPlaying = false);
+    }
+  }
+
+  void _stepForward() {
+    _pause();
+    if (_currentStepIndex < _steps.length - 1) {
+      setState(() => _currentStepIndex++);
+    }
+  }
+
+  void _stepBackward() {
+    _pause();
+    if (_currentStepIndex > 0) {
+      setState(() => _currentStepIndex--);
+    }
+  }
+
+  void _reset() {
+    _pause();
+    setState(() => _currentStepIndex = 0);
+  }
+
+  String get _bestCaseLabel {
+    switch (_selectedAlgo) {
+      case _SortAlgorithm.bubble:
+      case _SortAlgorithm.insertion:
+        return 'O(n)';
+      case _SortAlgorithm.selection:
+        return 'O(n²)';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final AlgorithmStep currentStep = _steps[_currentStepIndex];
-    final int maxValue = _initialArray.reduce((a, b) => a > b ? a : b);
+    final _SortStep step = _steps[_currentStepIndex];
+    final int maxVal = _initialArray.reduce((a, b) => a > b ? a : b);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Algorithm Visualization'),
-      ),
+      appBar: AppBar(title: const Text('Algorithm Visualization')),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Selected Algorithm Pill & Step Counter
+              // 1. Algorithm Switcher (Bubble / Selection / Insertion)
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.softPurple,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Text(
-                      'Bubble Sort',
-                      style: TextStyle(
-                        color: AppTheme.primaryPurple,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
+                  Expanded(
+                    child: _buildAlgoChip('Bubble', _SortAlgorithm.bubble),
                   ),
-                  Text(
-                    'Step $_currentStepIndex / ${_steps.length - 1}',
-                    style: const TextStyle(
-                      color: AppTheme.textGrey,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildAlgoChip('Selection', _SortAlgorithm.selection),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildAlgoChip('Insertion', _SortAlgorithm.insertion),
                   ),
                 ],
               ),
 
               const SizedBox(height: 16),
 
-              // 2. Vertical Bar Visualization Canvas
+              // 2. Bar Chart Visualization Canvas
               Expanded(
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 20),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
@@ -204,35 +335,82 @@ class _AlgoVisualizerScreenState extends State<AlgoVisualizerScreen> {
                   ),
                   child: Column(
                     children: [
-                      // Bars aligned to the bottom like a classic sorting chart
+                      Text(
+                        'Step ${_currentStepIndex + 1} of ${_steps.length}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primaryPurple,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       Expanded(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: List.generate(
-                            currentStep.values.length,
-                            (index) => _buildBar(
-                              value: currentStep.values[index],
-                              maxValue: maxValue,
-                              isComparing:
-                                  currentStep.comparingIndices.contains(index),
-                              isSorted:
-                                  currentStep.sortedIndices.contains(index),
-                            ),
-                          ),
+                          children: List.generate(step.values.length, (index) {
+                            final int val = step.values[index];
+                            final bool isComparing =
+                                step.comparingIndices.contains(index);
+                            final bool isSorted =
+                                step.sortedIndices.contains(index);
+
+                            Color barColor = AppTheme.softPurple;
+                            if (isComparing) {
+                              barColor = Colors.amber.shade600;
+                            } else if (isSorted) {
+                              barColor = AppTheme.primaryPurple;
+                            }
+
+                            return Expanded(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '$val',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: isComparing
+                                            ? Colors.amber.shade900
+                                            : AppTheme.textDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 220),
+                                      height: (val / maxVal) * 160,
+                                      decoration: BoxDecoration(
+                                        color: barColor,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
                         ),
                       ),
-
-                      const SizedBox(height: 20),
-
-                      // Live explanation of the current comparison/swap
-                      Text(
-                        currentStep.explanation,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.textDark,
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.backgroundLight,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          step.explanation,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textDark,
+                          ),
                         ),
                       ),
                     ],
@@ -240,83 +418,61 @@ class _AlgoVisualizerScreenState extends State<AlgoVisualizerScreen> {
                 ),
               ),
 
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
 
-              // 3. Playback Controls: Play, Pause, Reset
+              // 3. Playback Controls (Back, Play/Pause, Next, Reset)
               Row(
                 children: [
+                  IconButton.outlined(
+                    onPressed: _currentStepIndex > 0 ? _stepBackward : null,
+                    icon: const Icon(Icons.skip_previous_rounded),
+                    tooltip: 'Previous Step',
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: _isPlaying ? null : _handlePlay,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                      label: const Text('Play'),
+                      onPressed: _togglePlayPause,
+                      icon: Icon(
+                        _isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                      label: Text(_isPlaying ? 'Pause' : 'Play'),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _isPlaying ? _handlePause : null,
-                      icon: const Icon(Icons.pause_rounded, size: 20),
-                      label: const Text('Pause'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: BorderSide(color: Colors.grey.shade300),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    onPressed: _currentStepIndex < _steps.length - 1
+                        ? _stepForward
+                        : null,
+                    icon: const Icon(Icons.skip_next_rounded),
+                    tooltip: 'Next Step',
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _handleReset,
-                      icon: const Icon(
-                        Icons.refresh_rounded,
-                        size: 20,
-                        color: AppTheme.primaryPurple,
-                      ),
-                      label: const Text(
-                        'Reset',
-                        style: TextStyle(color: AppTheme.textDark),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: BorderSide(color: Colors.grey.shade300),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(width: 4),
+                  IconButton.outlined(
+                    onPressed: _reset,
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: 'Reset',
                   ),
                 ],
               ),
 
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
 
-              // 4. Complexity Information Card
+              // 4. Dynamic Complexity Card
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: AppTheme.softPurple.withOpacity(0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _ComplexityItem(
-                      label: 'Time Complexity',
-                      value: 'O(n²)',
-                    ),
-                    SizedBox(
-                      height: 32,
-                      child: VerticalDivider(color: Colors.black12),
-                    ),
-                    _ComplexityItem(
-                      label: 'Space Complexity',
-                      value: 'O(1)',
-                    ),
+                    _buildComplexityStat('Best', _bestCaseLabel),
+                    _buildComplexityStat('Worst', 'O(n²)'),
+                    _buildComplexityStat('Space', 'O(1)'),
                   ],
                 ),
               ),
@@ -327,79 +483,46 @@ class _AlgoVisualizerScreenState extends State<AlgoVisualizerScreen> {
     );
   }
 
-  /// Renders a single animated vertical bar scaled proportionally to maxValue.
-  Widget _buildBar({
-    required int value,
-    required int maxValue,
-    required bool isComparing,
-    required bool isSorted,
-  }) {
-    // Choose bar color based on its current role in the algorithm
-    Color barColor = AppTheme.softPurple;
-    if (isComparing) {
-      barColor = Colors.orangeAccent; // Highlight active comparison
-    } else if (isSorted) {
-      barColor = AppTheme.primaryPurple; // Final sorted position
-    }
-
-    // Scale height cleanly between 30px and 180px
-    final double barHeight = (value / maxValue) * 180;
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Text(
-          '$value',
+  Widget _buildAlgoChip(String label, _SortAlgorithm algo) {
+    final bool selected = _selectedAlgo == algo;
+    return InkWell(
+      onTap: () => _selectAlgorithm(algo),
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.primaryPurple : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppTheme.primaryPurple : Colors.grey.shade300,
+          ),
+        ),
+        child: Text(
+          label,
           style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: isComparing ? Colors.orange.shade800 : AppTheme.textDark,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppTheme.textDark,
           ),
         ),
-        const SizedBox(height: 6),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          width: 32,
-          height: barHeight,
-          decoration: BoxDecoration(
-            color: barColor,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(8),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
-}
 
-/// Small helper widget for displaying Time and Space Complexity neatly.
-class _ComplexityItem extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _ComplexityItem({
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildComplexityStat(String label, String value) {
     return Column(
       children: [
         Text(
           label,
-          style: const TextStyle(
-            fontSize: 12,
-            color: AppTheme.textGrey,
-          ),
+          style: const TextStyle(fontSize: 12, color: AppTheme.textGrey),
         ),
         const SizedBox(height: 4),
         Text(
           value,
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.bold,
             color: AppTheme.primaryPurple,
           ),
