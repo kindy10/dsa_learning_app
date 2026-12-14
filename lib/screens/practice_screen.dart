@@ -3,9 +3,11 @@ import '../core/theme/app_theme.dart';
 import '../models/quiz_question.dart';
 import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
+import 'problem_list_screen.dart';
 
-/// PracticeScreen provides a tiered quiz interface with Difficulty (Easy/Medium/Hard)
-/// and Topic filters, code-tracing snippets, and Firestore progress syncing.
+/// PracticeScreen provides a unified Practice hub with a Quizzes / Coding
+/// mode switcher, Difficulty (Easy/Medium/Hard) & Topic filters, code-tracing
+/// snippets, and Firestore progress syncing.
 class PracticeScreen extends StatefulWidget {
   final ProgressProvider progressProvider;
   final CurriculumProvider curriculumProvider;
@@ -23,8 +25,9 @@ class PracticeScreen extends StatefulWidget {
 }
 
 class _PracticeScreenState extends State<PracticeScreen> {
+  bool _showCodingTab = false; // false = Quizzes, true = Coding Challenges
   QuizDifficulty? _selectedDifficulty; // null = All levels
-  late String _selectedTopicId;        // 'all' or a specific topicId
+  late String _selectedTopicId; // 'all' or a specific topicId
 
   int _currentIndex = 0;
   int? _selectedOptionIndex;
@@ -115,9 +118,53 @@ class _PracticeScreenState extends State<PracticeScreen> {
     }
   }
 
+  Widget _buildModeSwitcher() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+      child: SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(
+              value: false,
+              icon: Icon(Icons.quiz_outlined, size: 18),
+              label: Text('Quizzes'),
+            ),
+            ButtonSegment(
+              value: true,
+              icon: Icon(Icons.code_rounded, size: 18),
+              label: Text('Coding'),
+            ),
+          ],
+          selected: {_showCodingTab},
+          showSelectedIcon: false,
+          onSelectionChanged: (selection) {
+            setState(() => _showCodingTab = selection.first);
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isPushedRoute = widget.initialTopicId != null;
+
+    // When on the main Practice tab and Coding mode is active, render ProblemListScreen
+    if (!isPushedRoute && _showCodingTab) {
+      return Column(
+        children: [
+          _buildModeSwitcher(),
+          Expanded(
+            child: ProblemListScreen(
+              progressProvider: widget.progressProvider,
+              curriculumProvider: widget.curriculumProvider,
+              embedded: true,
+            ),
+          ),
+        ],
+      );
+    }
 
     final content = ListenableBuilder(
       listenable: Listenable.merge([
@@ -185,8 +232,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
                     _buildFilterChip(
                       label: 'All Levels',
                       selected: _selectedDifficulty == null,
-                      onTap: () =>
-                          _applyFilter(difficulty: null, updateDifficulty: true),
+                      onTap: () => _applyFilter(
+                        difficulty: null,
+                        updateDifficulty: true,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     ...QuizDifficulty.values.map(
@@ -402,7 +451,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
       );
     }
 
-    return content;
+    return Column(
+      children: [
+        _buildModeSwitcher(),
+        Expanded(child: content),
+      ],
+    );
   }
 
   Widget _buildQuestionCard(QuizQuestion q) {

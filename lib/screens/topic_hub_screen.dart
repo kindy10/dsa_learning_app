@@ -1,25 +1,27 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/topic_lesson.dart';
+import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
-import '../providers/curriculum_provider.dart' ;
-import '../screens/practice_screen.dart';
+import 'practice_screen.dart';
+import 'problem_list_screen.dart';
 
 /// TopicHubScreen is the full learning hub for a single DSA topic.
 /// It gives students structured theory, Big-O tables, pros/cons, and
-/// reference code before launching the interactive visualizer.
+/// reference code, with direct actions to Visualize, take the Topic Quiz,
+/// or solve Coding Challenges.
 class TopicHubScreen extends StatelessWidget {
   final TopicLesson lesson;
   final ProgressProvider progressProvider;
-  final WidgetBuilder visualizerBuilder;
   final CurriculumProvider curriculumProvider;
+  final WidgetBuilder visualizerBuilder;
 
   const TopicHubScreen({
     super.key,
     required this.lesson,
     required this.progressProvider,
+    required this.curriculumProvider,
     required this.visualizerBuilder,
-    required this.curriculumProvider
   });
 
   /// Records topic practice in Firestore and opens the interactive visualizer.
@@ -60,26 +62,26 @@ class TopicHubScreen extends StatelessWidget {
             _buildCodeTab(),
           ],
         ),
-        // Sticky bottom CTA to jump straight into the interactive visualizer
+        // Sticky bottom action bar: Visualize, Quiz, and Coding Challenges
         bottomNavigationBar: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
             child: Row(
               children: [
                 Expanded(
                   flex: 2,
                   child: ElevatedButton.icon(
                     onPressed: () => _launchVisualizer(context),
-                    icon: const Icon(Icons.play_circle_outline_rounded),
+                    icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
                     label: const Text(
-                      'Visualizer',
+                      'Visualize',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton.icon(
+                  child: OutlinedButton(
                     onPressed: () {
                       Navigator.push(
                         context,
@@ -92,8 +94,6 @@ class TopicHubScreen extends StatelessWidget {
                         ),
                       );
                     },
-                    icon: const Icon(Icons.quiz_outlined, size: 18),
-                    label: const Text('Quiz'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       side: const BorderSide(color: AppTheme.primaryPurple),
@@ -102,6 +102,33 @@ class TopicHubScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
+                    child: const Text('Quiz'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ProblemListScreen(
+                            progressProvider: progressProvider,
+                            curriculumProvider: curriculumProvider,
+                            initialTopicId: lesson.id,
+                          ),
+                        ),
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: const BorderSide(color: AppTheme.primaryPurple),
+                      foregroundColor: AppTheme.primaryPurple,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text('Code'),
                   ),
                 ),
               ],
@@ -215,7 +242,7 @@ class TopicHubScreen extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppTheme.softPurple.withOpacity(0.55),
+              color: AppTheme.softPurple.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
@@ -290,7 +317,7 @@ class TopicHubScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Tip: Study the implementation above, then launch the visualizer below to trace each step interactively.',
+            'Tip: Study the implementation above, then launch the Visualizer, take the Quiz, or solve a Coding Challenge below.',
             style: TextStyle(
               fontSize: 13,
               color: AppTheme.textGrey,
