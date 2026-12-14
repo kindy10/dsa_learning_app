@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/theme/app_theme.dart';
 import '../models/roadmap_progress.dart';
 import '../models/topic_lesson.dart';
@@ -9,7 +10,8 @@ import 'problem_list_screen.dart';
 
 /// TopicHubScreen is the full learning hub for a single DSA topic.
 /// It displays a live 4-step mastery checklist (Learn -> Visualize -> Quiz -> Code),
-/// structured theory, Big-O tables, pros/cons, and reference code.
+/// structured theory, Big-O tables, pros/cons, and multi-language reference code
+/// (Python, Dart, C++).
 class TopicHubScreen extends StatefulWidget {
   final TopicLesson lesson;
   final ProgressProvider progressProvider;
@@ -29,6 +31,15 @@ class TopicHubScreen extends StatefulWidget {
 }
 
 class _TopicHubScreenState extends State<TopicHubScreen> {
+  static const List<String> _languages = ['python', 'dart', 'cpp'];
+  static const Map<String, String> _languageLabels = {
+    'python': 'Python',
+    'dart': 'Dart',
+    'cpp': 'C++',
+  };
+
+  String _selectedLanguage = 'python';
+
   @override
   void initState() {
     super.initState();
@@ -49,6 +60,24 @@ class _TopicHubScreenState extends State<TopicHubScreen> {
       context,
       MaterialPageRoute(builder: widget.visualizerBuilder),
     );
+  }
+
+  Future<void> _copyCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF1E1B2E),
+          duration: const Duration(seconds: 2),
+          content: Text(
+            'Copied ${_languageLabels[_selectedLanguage]} example to clipboard.',
+            style: const TextStyle(color: Colors.white),
+          ),
+        ),
+      );
   }
 
   @override
@@ -375,15 +404,69 @@ class _TopicHubScreenState extends State<TopicHubScreen> {
     );
   }
 
-  /// Tab 3: Clean dark code block showing the core implementation template.
+  /// Tab 3: Multi-language code viewer (Python, Dart, C++) matching Practice Coding.
   Widget _buildCodeTab(TopicLesson lesson) {
+    final cleanTitle = lesson.codeTitle.replaceAll(
+      RegExp(r'\s*\(Dart\)$', caseSensitive: false),
+      '',
+    );
+    final activeLabel = _languageLabels[_selectedLanguage] ?? _selectedLanguage;
+    final activeCode = lesson.snippetFor(_selectedLanguage);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildSectionTitle(lesson.codeTitle),
+          _buildSectionTitle('$cleanTitle ($activeLabel)'),
           const SizedBox(height: 12),
+
+          // Language selector & Copy bar (matches ProblemWorkspaceScreen)
+          Row(
+            children: [
+              DropdownButtonHideUnderline(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: DropdownButton<String>(
+                    value: _selectedLanguage,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textDark,
+                    ),
+                    items: _languages
+                        .map(
+                          (lang) => DropdownMenuItem(
+                            value: lang,
+                            child: Text(_languageLabels[lang] ?? lang),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() => _selectedLanguage = val);
+                      }
+                    },
+                  ),
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () => _copyCode(activeCode),
+                icon: const Icon(Icons.copy_rounded, size: 17),
+                label: const Text('Copy'),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // Dark syntax code card
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(18),
@@ -394,7 +477,7 @@ class _TopicHubScreenState extends State<TopicHubScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: SelectableText(
-                lesson.codeSnippet,
+                activeCode,
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 13,
@@ -406,7 +489,7 @@ class _TopicHubScreenState extends State<TopicHubScreen> {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Tip: Complete all 4 steps (Learn, Visualize, Quiz, Code) to master this node on the DSA Roadmap.',
+            'Tip: Switch between Python, Dart, and C++ above, then tap Code below to practice implementing this pattern yourself.',
             style: TextStyle(
               fontSize: 13,
               color: AppTheme.textGrey,
