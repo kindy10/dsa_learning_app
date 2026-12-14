@@ -59,7 +59,10 @@ class _MainShellState extends State<MainShell> {
         progressProvider: _progressProvider,
         curriculumProvider: _curriculumProvider,
       ),
-      PracticeScreen(progressProvider: _progressProvider),
+      PracticeScreen(
+        progressProvider: _progressProvider,
+        curriculumProvider: _curriculumProvider,
+      ),
       ProgressScreen(progressProvider: _progressProvider),
     ];
 

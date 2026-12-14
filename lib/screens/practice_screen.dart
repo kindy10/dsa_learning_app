@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/quiz_question.dart';
+import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
 
-/// PracticeScreen provides a distraction-free multiple-choice quiz interface
-/// and reports completed quizzes to ProgressProvider.
+/// PracticeScreen provides a tiered quiz interface with Difficulty (Easy/Medium/Hard)
+/// and Topic filters, code-tracing snippets, and Firestore progress syncing.
 class PracticeScreen extends StatefulWidget {
-  /// Shared progress state used to record quiz completions.
   final ProgressProvider progressProvider;
+  final CurriculumProvider curriculumProvider;
+  final String? initialTopicId;
 
   const PracticeScreen({
     super.key,
     required this.progressProvider,
+    required this.curriculumProvider,
+    this.initialTopicId,
   });
 
   @override
@@ -19,82 +23,51 @@ class PracticeScreen extends StatefulWidget {
 }
 
 class _PracticeScreenState extends State<PracticeScreen> {
-  // 10 core DSA practice questions
-  static const List<QuizQuestion> _questions = [
-    QuizQuestion(
-      question: 'Which data structure follows the LIFO principle?',
-      options: ['Queue', 'Stack', 'Linked List', 'Tree'],
-      correctIndex: 1,
-      explanation: 'A Stack follows Last-In, First-Out (LIFO): the last element pushed is the first popped.',
-    ),
-    QuizQuestion(
-      question: 'What is the worst-case time complexity of Bubble Sort?',
-      options: ['O(n)', 'O(n log n)', 'O(n²)', 'O(1)'],
-      correctIndex: 2,
-      explanation: 'Bubble Sort uses two nested loops, resulting in O(n²) comparisons in the worst case.',
-    ),
-    QuizQuestion(
-      question: 'Which data structure follows the FIFO (First-In, First-Out) principle?',
-      options: ['Stack', 'Queue', 'Binary Tree', 'Graph'],
-      correctIndex: 1,
-      explanation: 'A Queue processes elements in the exact order they arrive (FIFO).',
-    ),
-    QuizQuestion(
-      question: 'What is the time complexity of accessing an element by index in an Array?',
-      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
-      correctIndex: 0,
-      explanation: 'Arrays store elements in contiguous memory, allowing instant O(1) index lookup.',
-    ),
-    QuizQuestion(
-      question: 'What does the last node of a singly Linked List point to?',
-      options: ['The head node', 'Itself', 'NULL', 'The middle node'],
-      correctIndex: 2,
-      explanation: 'The tail node of a singly linked list points to NULL to mark the end of the list.',
-    ),
-    QuizQuestion(
-      question: 'Which searching algorithm requires the array to be sorted first?',
-      options: ['Linear Search', 'Binary Search', 'Depth-First Search', 'Breadth-First Search'],
-      correctIndex: 1,
-      explanation: 'Binary Search repeatedly halves the search space, which only works on sorted data.',
-    ),
-    QuizQuestion(
-      question: 'What is the time complexity of Binary Search on a sorted array?',
-      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
-      correctIndex: 1,
-      explanation: 'Cutting the search range in half each step gives O(log n) time complexity.',
-    ),
-    QuizQuestion(
-      question: 'What is the space complexity of Bubble Sort?',
-      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
-      correctIndex: 0,
-      explanation: 'Bubble Sort sorts in-place using only a single temporary variable, so it needs O(1) extra space.',
-    ),
-    QuizQuestion(
-      question: 'In a Binary Tree, what is the maximum number of children a node can have?',
-      options: ['1', '2', '3', 'Unlimited'],
-      correctIndex: 1,
-      explanation: 'Each node in a binary tree has at most two children: a left child and a right child.',
-    ),
-    QuizQuestion(
-      question: 'Which sorting algorithm uses a divide-and-conquer strategy with O(n log n) guaranteed time?',
-      options: ['Bubble Sort', 'Insertion Sort', 'Selection Sort', 'Merge Sort'],
-      correctIndex: 3,
-      explanation: 'Merge Sort splits the array in half recursively and merges sorted halves in O(n log n) time.',
-    ),
-  ];
+  QuizDifficulty? _selectedDifficulty; // null = All levels
+  late String _selectedTopicId;        // 'all' or a specific topicId
 
-  // Ephemeral quiz session state
   int _currentIndex = 0;
   int? _selectedOptionIndex;
   bool _hasSubmitted = false;
   bool _isCompleted = false;
   int _score = 0;
 
-  /// Evaluates the selected answer and reveals feedback.
-  void _handleSubmit() {
+  @override
+  void initState() {
+    super.initState();
+    _selectedTopicId = widget.initialTopicId ?? 'all';
+  }
+
+  List<QuizQuestion> _filterQuestions(List<QuizQuestion> all) {
+    return all.where((q) {
+      final matchesDiff =
+          _selectedDifficulty == null || q.difficulty == _selectedDifficulty;
+      final matchesTopic =
+          _selectedTopicId == 'all' || q.topicId == _selectedTopicId;
+      return matchesDiff && matchesTopic;
+    }).toList();
+  }
+
+  void _applyFilter({
+    QuizDifficulty? difficulty,
+    bool updateDifficulty = false,
+    String? topicId,
+  }) {
+    setState(() {
+      if (updateDifficulty) _selectedDifficulty = difficulty;
+      if (topicId != null) _selectedTopicId = topicId;
+      _currentIndex = 0;
+      _selectedOptionIndex = null;
+      _hasSubmitted = false;
+      _isCompleted = false;
+      _score = 0;
+    });
+  }
+
+  void _handleSubmit(List<QuizQuestion> questions) {
     if (_selectedOptionIndex == null || _hasSubmitted) return;
 
-    final currentQuestion = _questions[_currentIndex];
+    final currentQuestion = questions[_currentIndex];
     setState(() {
       _hasSubmitted = true;
       if (_selectedOptionIndex == currentQuestion.correctIndex) {
@@ -103,25 +76,24 @@ class _PracticeScreenState extends State<PracticeScreen> {
     });
   }
 
-  /// Advances to the next question or finishes the quiz and updates ProgressProvider.
-  void _handleNext() {
+  void _handleNext(List<QuizQuestion> questions) {
     setState(() {
-      if (_currentIndex + 1 < _questions.length) {
+      if (_currentIndex + 1 < questions.length) {
         _currentIndex++;
         _selectedOptionIndex = null;
         _hasSubmitted = false;
       } else {
         _isCompleted = true;
-        // Record the completed quiz in global progress state
         widget.progressProvider.recordQuizCompletion(
           score: _score,
-          total: _questions.length,
+          total: questions.length,
+          difficultyLabel: _selectedDifficulty?.label ?? 'All',
+          topicId: _selectedTopicId == 'all' ? null : _selectedTopicId,
         );
       }
     });
   }
 
-  /// Resets the quiz back to Question 1 so the user can practice again.
   void _handleRestart() {
     setState(() {
       _currentIndex = 0;
@@ -132,176 +104,438 @@ class _PracticeScreenState extends State<PracticeScreen> {
     });
   }
 
+  Color _difficultyColor(QuizDifficulty diff) {
+    switch (diff) {
+      case QuizDifficulty.easy:
+        return Colors.green.shade700;
+      case QuizDifficulty.medium:
+        return Colors.orange.shade800;
+      case QuizDifficulty.hard:
+        return Colors.red.shade700;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_isCompleted) {
-      return _buildCompletionView();
+    final bool isPushedRoute = widget.initialTopicId != null;
+
+    final content = ListenableBuilder(
+      listenable: Listenable.merge([
+        widget.curriculumProvider,
+        widget.progressProvider,
+      ]),
+      builder: (context, _) {
+        if (widget.curriculumProvider.isLoading) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppTheme.primaryPurple),
+          );
+        }
+
+        final questions = _filterQuestions(widget.curriculumProvider.quizzes);
+
+        if (_isCompleted && questions.isNotEmpty) {
+          return _buildCompletionView(questions.length);
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Header & Best Score Badge
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    isPushedRoute ? 'Topic Quiz' : 'Practice Quiz',
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.softPurple,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Best: ${widget.progressProvider.bestQuizScorePercent}%',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryPurple,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
+
+              // 2. Difficulty Filter Chips
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildFilterChip(
+                      label: 'All Levels',
+                      selected: _selectedDifficulty == null,
+                      onTap: () =>
+                          _applyFilter(difficulty: null, updateDifficulty: true),
+                    ),
+                    const SizedBox(width: 8),
+                    ...QuizDifficulty.values.map(
+                      (diff) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _buildFilterChip(
+                          label: diff.label,
+                          selected: _selectedDifficulty == diff,
+                          accentColor: _difficultyColor(diff),
+                          onTap: () => _applyFilter(
+                            difficulty: diff,
+                            updateDifficulty: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              // 3. Topic Filter Chips
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildFilterChip(
+                      label: 'All Topics',
+                      selected: _selectedTopicId == 'all',
+                      onTap: () => _applyFilter(topicId: 'all'),
+                    ),
+                    const SizedBox(width: 8),
+                    ...widget.curriculumProvider.topics.map(
+                      (topic) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _buildFilterChip(
+                          label: topic.title,
+                          selected: _selectedTopicId == topic.id,
+                          onTap: () => _applyFilter(topicId: topic.id),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              if (questions.isEmpty)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'No questions match this filter combination.',
+                          style: TextStyle(color: AppTheme.textGrey),
+                        ),
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: () => _applyFilter(
+                            difficulty: null,
+                            updateDifficulty: true,
+                            topicId: 'all',
+                          ),
+                          child: const Text('Reset Filters'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else ...[
+                // 4. Progress Indicator
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Question ${_currentIndex + 1} of ${questions.length}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.primaryPurple,
+                      ),
+                    ),
+                    Text(
+                      'Score: $_score',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textGrey,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    value: (_currentIndex + 1) / questions.length,
+                    minHeight: 8,
+                    backgroundColor: AppTheme.softPurple,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppTheme.primaryPurple,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // 5. Question Card
+                _buildQuestionCard(questions[_currentIndex]),
+
+                const SizedBox(height: 16),
+
+                // 6. Answer Options
+                ...List.generate(
+                  questions[_currentIndex].options.length,
+                  (index) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _buildOptionCard(
+                      index: index,
+                      text: questions[_currentIndex].options[index],
+                      correctIndex: questions[_currentIndex].correctIndex,
+                    ),
+                  ),
+                ),
+
+                // 7. Explanation Banner
+                if (_hasSubmitted) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: _selectedOptionIndex ==
+                              questions[_currentIndex].correctIndex
+                          ? Colors.green.shade50
+                          : Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _selectedOptionIndex ==
+                                questions[_currentIndex].correctIndex
+                            ? Colors.green.shade200
+                            : Colors.red.shade200,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          _selectedOptionIndex ==
+                                  questions[_currentIndex].correctIndex
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.cancel_outlined,
+                          color: _selectedOptionIndex ==
+                                  questions[_currentIndex].correctIndex
+                              ? Colors.green.shade700
+                              : Colors.red.shade700,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            questions[_currentIndex].explanation,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: AppTheme.textDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 18),
+
+                // 8. Submit / Next Button
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _selectedOptionIndex == null
+                        ? null
+                        : (_hasSubmitted
+                            ? () => _handleNext(questions)
+                            : () => _handleSubmit(questions)),
+                    child: Text(
+                      _hasSubmitted
+                          ? (_currentIndex + 1 == questions.length
+                              ? 'Finish Quiz'
+                              : 'Next Question')
+                          : 'Submit Answer',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+
+    if (isPushedRoute) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Topic Assessment')),
+        body: SafeArea(child: content),
+      );
     }
 
-    final QuizQuestion currentQuestion = _questions[_currentIndex];
-    final double progress = (_currentIndex + 1) / _questions.length;
+    return content;
+  }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+  Widget _buildQuestionCard(QuizQuestion q) {
+    final diffColor = _difficultyColor(q.difficulty);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Page Title
-          const Text(
-            'Practice',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // 2. Progress Indicator ("Question X of 10" + Progress Bar)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                'Question ${_currentIndex + 1} of ${_questions.length}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.primaryPurple,
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: diffColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  q.difficulty.label.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: diffColor,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppTheme.softPurple,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  q.questionTypeLabel,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryPurple,
+                  ),
                 ),
               ),
               Text(
-                'Score: $_score',
+                q.topic,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textGrey,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              backgroundColor: AppTheme.softPurple,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppTheme.primaryPurple,
-              ),
+          const SizedBox(height: 12),
+          Text(
+            q.question,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textDark,
+              height: 1.35,
             ),
           ),
-
-          const SizedBox(height: 24),
-
-          // 3. Question Card
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Text(
-              currentQuestion.question,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
-                height: 1.4,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // 4. Four Selectable Answer Option Cards
-          ...List.generate(
-            currentQuestion.options.length,
-            (index) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _buildOptionCard(
-                index: index,
-                text: currentQuestion.options[index],
-                correctIndex: currentQuestion.correctIndex,
-              ),
-            ),
-          ),
-
-          // 5. Explanation Banner (appears only after submitting)
-          if (_hasSubmitted) ...[
-            const SizedBox(height: 8),
+          if (q.codeSnippet != null) ...[
+            const SizedBox(height: 14),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _selectedOptionIndex == currentQuestion.correctIndex
-                    ? Colors.green.shade50
-                    : Colors.red.shade50,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _selectedOptionIndex == currentQuestion.correctIndex
-                      ? Colors.green.shade200
-                      : Colors.red.shade200,
-                ),
+                color: const Color(0xFF1E1B2E),
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    _selectedOptionIndex == currentQuestion.correctIndex
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.cancel_outlined,
-                    color: _selectedOptionIndex == currentQuestion.correctIndex
-                        ? Colors.green.shade700
-                        : Colors.red.shade700,
-                    size: 20,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Text(
+                  q.codeSnippet!,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    height: 1.45,
+                    color: Color(0xFFE9E4FF),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      currentQuestion.explanation,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: AppTheme.textDark,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ],
-
-          const SizedBox(height: 20),
-
-          // 6. Primary Action Button ("Submit Answer" -> "Next Question" / "Finish Quiz")
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _selectedOptionIndex == null
-                  ? null
-                  : (_hasSubmitted ? _handleNext : _handleSubmit),
-              child: Text(
-                _hasSubmitted
-                    ? (_currentIndex + 1 == _questions.length
-                        ? 'Finish Quiz'
-                        : 'Next Question')
-                    : 'Submit Answer',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  /// Renders a single multiple-choice option with selection and feedback states.
+  Widget _buildFilterChip({
+    required String label,
+    required bool selected,
+    Color? accentColor,
+    required VoidCallback onTap,
+  }) {
+    final activeColor = accentColor ?? AppTheme.primaryPurple;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? activeColor : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? activeColor : Colors.grey.shade300,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppTheme.textDark,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildOptionCard({
     required int index,
     required String text,
@@ -319,7 +553,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
     if (!_hasSubmitted) {
       if (isSelected) {
         borderColor = AppTheme.primaryPurple;
-        backgroundColor = AppTheme.softPurple.withOpacity(0.5);
+        backgroundColor = AppTheme.softPurple.withValues(alpha: 0.5);
         circleColor = AppTheme.primaryPurple;
       }
     } else {
@@ -343,15 +577,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
     return InkWell(
       onTap: _hasSubmitted
           ? null
-          : () {
-              setState(() {
-                _selectedOptionIndex = index;
-              });
-            },
+          : () => setState(() => _selectedOptionIndex = index),
       borderRadius: BorderRadius.circular(14),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         decoration: BoxDecoration(
           color: backgroundColor,
           borderRadius: BorderRadius.circular(14),
@@ -363,8 +593,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
         child: Row(
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 28,
+              height: 28,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: isSelected || (_hasSubmitted && isCorrect)
@@ -388,7 +618,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
               child: Text(
                 text,
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: AppTheme.textDark,
                 ),
@@ -402,9 +632,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
     );
   }
 
-  /// Displays the final score summary and a button to retake the quiz.
-  Widget _buildCompletionView() {
-    final int percentage = ((_score / _questions.length) * 100).round();
+  Widget _buildCompletionView(int totalQuestions) {
+    final int percentage = ((_score / totalQuestions) * 100).round();
 
     return Center(
       child: Padding(
@@ -438,7 +667,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'You scored $_score out of ${_questions.length} ($percentage%)',
+                  'You scored $_score out of $totalQuestions ($percentage%)',
                   style: const TextStyle(
                     fontSize: 16,
                     color: AppTheme.textGrey,
