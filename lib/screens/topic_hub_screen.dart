@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../models/roadmap_progress.dart';
 import '../models/topic_lesson.dart';
 import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
@@ -7,10 +8,9 @@ import 'practice_screen.dart';
 import 'problem_list_screen.dart';
 
 /// TopicHubScreen is the full learning hub for a single DSA topic.
-/// It gives students structured theory, Big-O tables, pros/cons, and
-/// reference code, with direct actions to Visualize, take the Topic Quiz,
-/// or solve Coding Challenges.
-class TopicHubScreen extends StatelessWidget {
+/// It displays a live 4-step mastery checklist (Learn -> Visualize -> Quiz -> Code),
+/// structured theory, Big-O tables, pros/cons, and reference code.
+class TopicHubScreen extends StatefulWidget {
   final TopicLesson lesson;
   final ProgressProvider progressProvider;
   final CurriculumProvider curriculumProvider;
@@ -24,20 +24,37 @@ class TopicHubScreen extends StatelessWidget {
     required this.visualizerBuilder,
   });
 
-  /// Records topic practice in Firestore and opens the interactive visualizer.
+  @override
+  State<TopicHubScreen> createState() => _TopicHubScreenState();
+}
+
+class _TopicHubScreenState extends State<TopicHubScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Mark Step 1 (Learn) complete after the first frame renders
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.progressProvider.markTopicTheoryRead(widget.lesson.id);
+    });
+  }
+
+  /// Records visualizer practice in Firestore and opens the interactive visualizer.
   void _launchVisualizer(BuildContext context) {
-    progressProvider.recordTopicPractice(
-      topic: lesson.title,
-      category: lesson.category,
+    widget.progressProvider.recordTopicPractice(
+      topic: widget.lesson.title,
+      category: widget.lesson.category,
+      topicId: widget.lesson.id,
     );
     Navigator.push(
       context,
-      MaterialPageRoute(builder: visualizerBuilder),
+      MaterialPageRoute(builder: widget.visualizerBuilder),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final lesson = widget.lesson;
+
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -55,11 +72,33 @@ class TopicHubScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: TabBarView(
+        body: Column(
           children: [
-            _buildOverviewTab(),
-            _buildComplexityTab(),
-            _buildCodeTab(),
+            // Live 4-Step Mastery Checklist Banner
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                widget.progressProvider,
+                widget.curriculumProvider,
+              ]),
+              builder: (context, _) {
+                final roadmap = widget.progressProvider.evaluateRoadmap(
+                  topics: widget.curriculumProvider.topics,
+                  problems: widget.curriculumProvider.problems,
+                );
+                final snapshot = roadmap[lesson.id];
+                if (snapshot == null) return const SizedBox.shrink();
+                return _buildMasteryChecklistBar(snapshot);
+              },
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _buildOverviewTab(lesson),
+                  _buildComplexityTab(lesson),
+                  _buildCodeTab(lesson),
+                ],
+              ),
+            ),
           ],
         ),
         // Sticky bottom action bar: Visualize, Quiz, and Coding Challenges
@@ -72,7 +111,10 @@ class TopicHubScreen extends StatelessWidget {
                   flex: 2,
                   child: ElevatedButton.icon(
                     onPressed: () => _launchVisualizer(context),
-                    icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+                    icon: const Icon(
+                      Icons.play_circle_outline_rounded,
+                      size: 18,
+                    ),
                     label: const Text(
                       'Visualize',
                       style: TextStyle(fontWeight: FontWeight.w600),
@@ -87,8 +129,8 @@ class TopicHubScreen extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (_) => PracticeScreen(
-                            progressProvider: progressProvider,
-                            curriculumProvider: curriculumProvider,
+                            progressProvider: widget.progressProvider,
+                            curriculumProvider: widget.curriculumProvider,
                             initialTopicId: lesson.id,
                           ),
                         ),
@@ -113,8 +155,8 @@ class TopicHubScreen extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (_) => ProblemListScreen(
-                            progressProvider: progressProvider,
-                            curriculumProvider: curriculumProvider,
+                            progressProvider: widget.progressProvider,
+                            curriculumProvider: widget.curriculumProvider,
                             initialTopicId: lesson.id,
                           ),
                         ),
@@ -139,8 +181,55 @@ class TopicHubScreen extends StatelessWidget {
     );
   }
 
+  /// Displays the 4-step mastery loop checklist for this topic.
+  Widget _buildMasteryChecklistBar(TopicMasterySnapshot snapshot) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: snapshot.isMastered
+            ? Colors.green.shade50
+            : AppTheme.softPurple.withValues(alpha: 0.45),
+        border: Border(
+          bottom: BorderSide(color: Colors.grey.shade200),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _buildChecklistStep('Learn', snapshot.learnDone),
+          _buildChecklistStep('Visualize', snapshot.visualizeDone),
+          _buildChecklistStep('Quiz', snapshot.quizDone),
+          _buildChecklistStep('Code', snapshot.codeDone),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChecklistStep(String label, bool done) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+          size: 16,
+          color: done ? Colors.green.shade700 : AppTheme.textGrey,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: done ? FontWeight.bold : FontWeight.w500,
+            color: done ? Colors.green.shade800 : AppTheme.textGrey,
+          ),
+        ),
+      ],
+    );
+  }
+
   /// Tab 1: Full explanation, key concepts, and real-world applications.
-  Widget _buildOverviewTab() {
+  Widget _buildOverviewTab(TopicLesson lesson) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -192,7 +281,7 @@ class TopicHubScreen extends StatelessWidget {
   }
 
   /// Tab 2: Big-O Time/Space table + Pros and Cons.
-  Widget _buildComplexityTab() {
+  Widget _buildComplexityTab(TopicLesson lesson) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -287,7 +376,7 @@ class TopicHubScreen extends StatelessWidget {
   }
 
   /// Tab 3: Clean dark code block showing the core implementation template.
-  Widget _buildCodeTab() {
+  Widget _buildCodeTab(TopicLesson lesson) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -317,7 +406,7 @@ class TopicHubScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Tip: Study the implementation above, then launch the Visualizer, take the Quiz, or solve a Coding Challenge below.',
+            'Tip: Complete all 4 steps (Learn, Visualize, Quiz, Code) to master this node on the DSA Roadmap.',
             style: TextStyle(
               fontSize: 13,
               color: AppTheme.textGrey,
