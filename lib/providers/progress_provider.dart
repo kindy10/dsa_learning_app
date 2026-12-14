@@ -33,6 +33,11 @@ class ProgressProvider extends ChangeNotifier {
   int _completedLessons = 0;
   int _completedQuizzes = 0;
   int _totalLearningMinutes = 0;
+  int _bestQuizScorePercent = 0;
+  Set<String> _passedTopicQuizzes = {};
+
+  int get bestQuizScorePercent => _bestQuizScorePercent;
+  Set<String> get passedTopicQuizzes => Set.unmodifiable(_passedTopicQuizzes);
 
   // Most recently opened topic (empty until the user opens their first module)
   String _lastTopicTitle = '';
@@ -111,6 +116,8 @@ class ProgressProvider extends ChangeNotifier {
             (data['totalLearningMinutes'] as num?)?.toInt() ?? 0;
         _lastTopicTitle = (data['lastTopicTitle'] as String?) ?? '';
         _lastTopicCategory = (data['lastTopicCategory'] as String?) ?? '';
+        _bestQuizScorePercent = (data['bestQuizScorePercent'] as num?)?.toInt() ?? 0;
+        _passedTopicQuizzes = Set<String>.from(data['passedTopicQuizzes'] ?? const []);
 
         // Parse nested progress maps safely (Firestore may store 0 as int instead of double)
         if (data['dataStructuresProgress'] is Map) {
@@ -157,6 +164,8 @@ class ProgressProvider extends ChangeNotifier {
           'completedLessons': _completedLessons,
           'completedQuizzes': _completedQuizzes,
           'totalLearningMinutes': _totalLearningMinutes,
+          'bestQuizScorePercent': _bestQuizScorePercent,
+          'passedTopicQuizzes': _passedTopicQuizzes.toList(),
           'lastTopicTitle': _lastTopicTitle,
           'lastTopicCategory': _lastTopicCategory,
           'dataStructuresProgress': _dataStructuresProgress,
@@ -206,16 +215,39 @@ class ProgressProvider extends ChangeNotifier {
   }
 
   /// Called when a student finishes a Practice quiz.
-  /// Updates quiz count, learning time, and saves to Firestore.
-  void recordQuizCompletion({required int score, required int total}) {
+  /// Awards higher mastery boosts for Medium/Hard tiers and records passed topic IDs.
+  void recordQuizCompletion({
+    required int score,
+    required int total,
+    String difficultyLabel = 'All',
+    String? topicId,
+  }) {
+    if (total == 0) return;
     _completedQuizzes++;
     _totalLearningMinutes += 15;
 
-    if (score / total >= 0.7) {
-      _dataStructuresProgress['Stacks'] =
-          (_dataStructuresProgress['Stacks']! + 0.15).clamp(0.0, 1.0);
-      _algorithmsProgress['Sorting'] =
-          (_algorithmsProgress['Sorting']! + 0.15).clamp(0.0, 1.0);
+    final int percent = ((score / total) * 100).round();
+    if (percent > _bestQuizScorePercent) {
+      _bestQuizScorePercent = percent;
+    }
+
+    if (score / total >= 0.6) {
+      if (topicId != null && topicId.isNotEmpty) {
+        _passedTopicQuizzes.add(topicId);
+      }
+
+      final double boost = difficultyLabel == 'Hard'
+          ? 0.25
+          : (difficultyLabel == 'Medium' ? 0.18 : 0.12);
+
+      for (final key in _dataStructuresProgress.keys) {
+        _dataStructuresProgress[key] =
+            (_dataStructuresProgress[key]! + boost).clamp(0.0, 1.0);
+      }
+      for (final key in _algorithmsProgress.keys) {
+        _algorithmsProgress[key] =
+            (_algorithmsProgress[key]! + boost).clamp(0.0, 1.0);
+      }
     }
 
     notifyListeners();

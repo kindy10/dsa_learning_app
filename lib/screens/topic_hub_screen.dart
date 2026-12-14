@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/topic_lesson.dart';
 import '../providers/progress_provider.dart';
+import '../providers/curriculum_provider.dart' ;
+import '../screens/practice_screen.dart';
 
 /// TopicHubScreen is the full learning hub for a single DSA topic.
 /// It gives students structured theory, Big-O tables, pros/cons, and
@@ -10,12 +12,14 @@ class TopicHubScreen extends StatelessWidget {
   final TopicLesson lesson;
   final ProgressProvider progressProvider;
   final WidgetBuilder visualizerBuilder;
+  final CurriculumProvider curriculumProvider;
 
   const TopicHubScreen({
     super.key,
     required this.lesson,
     required this.progressProvider,
     required this.visualizerBuilder,
+    required this.curriculumProvider
   });
 
   /// Records topic practice in Firestore and opens the interactive visualizer.
@@ -60,16 +64,47 @@ class TopicHubScreen extends StatelessWidget {
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-            child: ElevatedButton.icon(
-              onPressed: () => _launchVisualizer(context),
-              icon: const Icon(Icons.play_circle_outline_rounded),
-              label: Text(
-                'Launch ${lesson.title} Visualizer',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _launchVisualizer(context),
+                    icon: const Icon(Icons.play_circle_outline_rounded),
+                    label: const Text(
+                      'Visualizer',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PracticeScreen(
+                            progressProvider: progressProvider,
+                            curriculumProvider: curriculumProvider,
+                            initialTopicId: lesson.id,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.quiz_outlined, size: 18),
+                    label: const Text('Quiz'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: const BorderSide(color: AppTheme.primaryPurple),
+                      foregroundColor: AppTheme.primaryPurple,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

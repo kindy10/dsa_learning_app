@@ -217,7 +217,7 @@ class ModulesScreen extends StatelessWidget {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => TopicHubScreen(
+                builder: (_) => TopicHubScreen( curriculumProvider:curriculumProvider ,
                   lesson: lesson,
                   progressProvider: progressProvider,
                   visualizerBuilder: visualizerBuilder,
