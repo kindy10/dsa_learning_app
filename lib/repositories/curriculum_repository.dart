@@ -3,8 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../models/topic_lesson.dart';
 import 'package:flutter/material.dart';
 import '../models/quiz_question.dart';
-import '../models/topic_lesson.dart';
-import '../repositories/curriculum_repository.dart';
 import '../repositories/quiz_repository.dart';
 
 /// Result wrapper indicating whether curriculum data came from Cloud Firestore

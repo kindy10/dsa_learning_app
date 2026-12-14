@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../models/coding_problem.dart';
+import '../repositories/problem_repository.dart';
 
 /// ProgressProvider manages the authenticated user's learning progress
 /// and synchronizes every update with Cloud Firestore under `users/{uid}`.
@@ -28,6 +30,26 @@ class ProgressProvider extends ChangeNotifier {
     'Graph Algorithms': 0.0,
     'Dynamic Programming': 0.0,
   };
+  final ProblemRepository _problemRepository = ProblemRepository();
+  Map<String, ProblemSubmission> _submissions = {};
+
+  Map<String, ProblemSubmission> get submissions =>
+      Map.unmodifiable(_submissions);
+
+  int get solvedProblemsCount => _submissions.values
+      .where((s) => s.status == SubmissionStatus.solved)
+      .length;
+
+  SubmissionStatus statusForProblem(String problemId) =>
+      _submissions[problemId]?.status ?? SubmissionStatus.unsolved;
+
+  bool hasSolvedTopicProblem(String topicId, List<CodingProblem> allProblems) {
+    final topicProblemIds = allProblems
+        .where((p) => p.topicId == topicId)
+        .map((p) => p.id);
+    return topicProblemIds
+        .any((id) => statusForProblem(id) == SubmissionStatus.solved);
+  }
 
   // Study counters (all start at 0 instead of fake defaults)
   int _completedLessons = 0;
@@ -91,6 +113,7 @@ class ProgressProvider extends ChangeNotifier {
   Future<void> loadUserProgress() async {
     final User? user = _auth.currentUser;
     if (user == null) {
+      _submissions = await _problemRepository.fetchUserSubmissions();
       _isLoading = false;
       notifyListeners();
       return;
@@ -171,12 +194,57 @@ class ProgressProvider extends ChangeNotifier {
           'dataStructuresProgress': _dataStructuresProgress,
           'algorithmsProgress': _algorithmsProgress,
           'updatedAt': FieldValue.serverTimestamp(),
+          'solvedProblemsCount': solvedProblemsCount,
         },
         SetOptions(merge: true),
       );
     } catch (e) {
       debugPrint('Error saving user progress to Firestore: $e');
     }
+  }
+  /// Saves a student's code attempt or accepted solution to Firestore
+  /// (`users/{uid}/submissions/{problemId}`) and updates topic progress.
+  Future<void> recordProblemSubmission({
+    required CodingProblem problem,
+    required String language,
+    required String code,
+    required bool accepted,
+    required int runtimeMs,
+  }) async {
+    final existing = _submissions[problem.id];
+    final alreadySolved = existing?.status == SubmissionStatus.solved;
+
+    final nextStatus = (accepted || alreadySolved)
+        ? SubmissionStatus.solved
+        : SubmissionStatus.attempted;
+
+    final updated = ProblemSubmission(
+      problemId: problem.id,
+      status: nextStatus,
+      language: language,
+      lastCode: code,
+      runtimeMs: accepted ? runtimeMs : (existing?.runtimeMs ?? runtimeMs),
+      attemptsCount: (existing?.attemptsCount ?? 0) + 1,
+    );
+
+    _submissions[problem.id] = updated;
+
+    if (accepted && !alreadySolved) {
+      _totalLearningMinutes += 20;
+      if (_dataStructuresProgress.containsKey(problem.topicTitle)) {
+        _dataStructuresProgress[problem.topicTitle] =
+            (_dataStructuresProgress[problem.topicTitle]! + 0.30)
+                .clamp(0.0, 1.0);
+      } else if (_algorithmsProgress.containsKey(problem.topicTitle)) {
+        _algorithmsProgress[problem.topicTitle] =
+            (_algorithmsProgress[problem.topicTitle]! + 0.30)
+                .clamp(0.0, 1.0);
+      }
+    }
+
+    notifyListeners();
+    await _problemRepository.saveSubmission(updated);
+    await _saveToFirestore();
   }
 
   // --- User Learning Actions ---
