@@ -9,12 +9,29 @@ class ComplexityRow {
     required this.average,
     required this.worst,
   });
+
+  Map<String, dynamic> toMap() => {
+        'operation': operation,
+        'average': average,
+        'worst': worst,
+      };
+
+  factory ComplexityRow.fromMap(Map<String, dynamic> map) => ComplexityRow(
+        operation: (map['operation'] as String?) ?? '',
+        average: (map['average'] as String?) ?? '',
+        worst: (map['worst'] as String?) ?? '',
+      );
 }
 
-/// Complete educational content for a single DSA topic.
+/// Complete educational content and roadmap metadata for a single DSA topic.
 class TopicLesson {
+  final String id;
+  final int order;
   final String title;
-  final String category;
+  final String subtitle;
+  final String category; // 'Data Structures' or 'Algorithms'
+  final String visualizerKey;
+  final List<String> prerequisites;
   final String summary;
   final List<String> keyConcepts;
   final List<ComplexityRow> complexities;
@@ -26,8 +43,13 @@ class TopicLesson {
   final String codeSnippet;
 
   const TopicLesson({
+    required this.id,
+    required this.order,
     required this.title,
+    required this.subtitle,
     required this.category,
+    required this.visualizerKey,
+    this.prerequisites = const [],
     required this.summary,
     required this.keyConcepts,
     required this.complexities,
@@ -38,14 +60,67 @@ class TopicLesson {
     required this.codeTitle,
     required this.codeSnippet,
   });
+
+  /// Serializes this lesson into a Cloud Firestore-compatible map.
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'order': order,
+        'title': title,
+        'subtitle': subtitle,
+        'category': category,
+        'visualizerKey': visualizerKey,
+        'prerequisites': prerequisites,
+        'summary': summary,
+        'keyConcepts': keyConcepts,
+        'complexities': complexities.map((c) => c.toMap()).toList(),
+        'spaceComplexity': spaceComplexity,
+        'pros': pros,
+        'cons': cons,
+        'realWorldUses': realWorldUses,
+        'codeTitle': codeTitle,
+        'codeSnippet': codeSnippet,
+      };
+
+  /// Reconstructs a TopicLesson safely from a Firestore document map.
+  factory TopicLesson.fromMap(String docId, Map<String, dynamic> map) {
+    final rawComplexities = (map['complexities'] as List<dynamic>?) ?? [];
+
+    return TopicLesson(
+      id: (map['id'] as String?) ?? docId,
+      order: (map['order'] as num?)?.toInt() ?? 99,
+      title: (map['title'] as String?) ?? '',
+      subtitle: (map['subtitle'] as String?) ?? '',
+      category: (map['category'] as String?) ?? 'Data Structures',
+      visualizerKey: (map['visualizerKey'] as String?) ?? docId,
+      prerequisites: List<String>.from(map['prerequisites'] ?? const []),
+      summary: (map['summary'] as String?) ?? '',
+      keyConcepts: List<String>.from(map['keyConcepts'] ?? const []),
+      complexities: rawComplexities
+          .whereType()
+          .map((item) => ComplexityRow.fromMap(Map<String, dynamic>.from(item)))
+          .toList(),
+      spaceComplexity: (map['spaceComplexity'] as String?) ?? '',
+      pros: List<String>.from(map['pros'] ?? const []),
+      cons: List<String>.from(map['cons'] ?? const []),
+      realWorldUses: List<String>.from(map['realWorldUses'] ?? const []),
+      codeTitle: (map['codeTitle'] as String?) ?? '',
+      codeSnippet: (map['codeSnippet'] as String?) ?? '',
+    );
+  }
 }
 
-/// Central repository containing full lessons for all 8 DSA modules.
+/// Local curriculum repository used both for offline fallback and initial
+/// one-time seeding into Cloud Firestore (`topics/{topicId}`).
 class TopicLessonsRepository {
-  static const Map<String, TopicLesson> lessons = {
-    'Arrays': TopicLesson(
+  static const List<TopicLesson> defaultLessons = [
+    TopicLesson(
+      id: 'arrays',
+      order: 1,
       title: 'Arrays',
+      subtitle: 'Contiguous memory & O(1) indexing',
       category: 'Data Structures',
+      visualizerKey: 'arrays',
+      prerequisites: [],
       summary:
           'An Array is a linear data structure that stores elements of the same type in contiguous memory locations. Because every slot has a fixed size, the CPU can jump directly to any index in constant O(1) time.',
       keyConcepts: [
@@ -89,9 +164,14 @@ class TopicLessonsRepository {
   nums.removeAt(2);
 }''',
     ),
-    'Linked List': TopicLesson(
+    TopicLesson(
+      id: 'linked_list',
+      order: 2,
       title: 'Linked List',
+      subtitle: 'Nodes & pointer manipulation',
       category: 'Data Structures',
+      visualizerKey: 'linked_list',
+      prerequisites: ['arrays'],
       summary:
           'A Linked List is a linear collection of nodes where each node stores a data value and a pointer (reference) to the next node in memory. Unlike arrays, nodes do not need to be stored contiguously.',
       keyConcepts: [
@@ -130,9 +210,14 @@ Node<int> insertAtHead(Node<int>? head, int value) {
   return Node(value, head);
 }''',
     ),
-    'Stacks': TopicLesson(
+    TopicLesson(
+      id: 'stacks',
+      order: 3,
       title: 'Stacks',
+      subtitle: 'LIFO push, pop & call stacks',
       category: 'Data Structures',
+      visualizerKey: 'stacks',
+      prerequisites: ['arrays'],
       summary:
           'A Stack is an abstract data type that follows the Last-In, First-Out (LIFO) principle. All additions (Push) and removals (Pop) happen exclusively at the TOP of the stack.',
       keyConcepts: [
@@ -169,9 +254,14 @@ Node<int> insertAtHead(Node<int>? head, int value) {
   bool get isEmpty => _items.isEmpty;
 }''',
     ),
-    'Trees': TopicLesson(
+    TopicLesson(
+      id: 'trees',
+      order: 4,
       title: 'Trees',
+      subtitle: 'Binary Search Trees & traversals',
       category: 'Data Structures',
+      visualizerKey: 'trees',
+      prerequisites: ['linked_list', 'stacks'],
       summary:
           'A Binary Search Tree (BST) is a hierarchical data structure where every node has at most two children. For every node, all values in its left subtree are smaller and all values in its right subtree are larger.',
       keyConcepts: [
@@ -213,29 +303,34 @@ bool search(TreeNode? root, int target) {
       : search(root.right, target);
 }''',
     ),
-    'Sorting': TopicLesson(
+    TopicLesson(
+      id: 'sorting',
+      order: 5,
       title: 'Sorting',
+      subtitle: 'Bubble, Selection & Insertion Sort',
       category: 'Algorithms',
+      visualizerKey: 'sorting',
+      prerequisites: ['arrays'],
       summary:
-          'Sorting algorithms arrange elements into a specific order (ascending or descending). Mastering simple O(n²) sorts like Bubble Sort builds intuition before moving to O(n log n) divide-and-conquer sorts like Merge Sort and Quick Sort.',
+          'Sorting algorithms arrange elements into a specific order (ascending or descending). Mastering simple O(n²) sorts builds intuition before moving to O(n log n) divide-and-conquer sorts like Merge Sort and Quick Sort.',
       keyConcepts: [
         'In-place sorting: rearranges elements using O(1) extra memory.',
         'Stability: preserves the relative order of equal elements.',
-        'Bubble Sort repeatedly swaps adjacent out-of-order pairs so the largest element "bubbles" to the end each pass.',
+        'Bubble, Selection, and Insertion Sort each build sorted order differently across passes.',
       ],
       complexities: [
         ComplexityRow(operation: 'Bubble Sort (Best)', average: 'O(n)', worst: 'O(n²)'),
-        ComplexityRow(operation: 'Bubble Sort (Avg)', average: 'O(n²)', worst: 'O(n²)'),
+        ComplexityRow(operation: 'Selection Sort', average: 'O(n²)', worst: 'O(n²)'),
+        ComplexityRow(operation: 'Insertion Sort (Best)', average: 'O(n)', worst: 'O(n²)'),
         ComplexityRow(operation: 'Merge Sort', average: 'O(n log n)', worst: 'O(n log n)'),
-        ComplexityRow(operation: 'Quick Sort', average: 'O(n log n)', worst: 'O(n²)'),
       ],
-      spaceComplexity: 'O(1) for Bubble Sort',
+      spaceComplexity: 'O(1) in-place',
       pros: [
-        'Bubble Sort is simple, in-place, and stable.',
+        'Simple, in-place, and requires zero auxiliary array allocation.',
         'Sorting unlocks fast O(log n) Binary Search on the data.',
       ],
       cons: [
-        'O(n²) algorithms become very slow on large datasets (10,000+ items).',
+        'O(n²) algorithms become slow on large datasets (10,000+ items).',
       ],
       realWorldUses: [
         'E-commerce product sorting (price, rating) and database ORDER BY queries.',
@@ -257,9 +352,14 @@ bool search(TreeNode? root, int target) {
   }
 }''',
     ),
-    'Searching': TopicLesson(
+    TopicLesson(
+      id: 'searching',
+      order: 6,
       title: 'Searching',
+      subtitle: 'Binary Search O(log n) vs Linear',
       category: 'Algorithms',
+      visualizerKey: 'searching',
+      prerequisites: ['arrays', 'sorting'],
       summary:
           'Searching algorithms locate a target value inside a collection. While Linear Search checks every item in O(n), Binary Search halves the search space on every comparison to find elements in O(log n) time.',
       keyConcepts: [
@@ -282,7 +382,7 @@ bool search(TreeNode? root, int target) {
       ],
       realWorldUses: [
         'Dictionary lookups, autocomplete ranges, and Git bisect for finding bug commits.',
-        'Binary Search on Answer for optimization problems in competitive programming.',
+        'Binary Search on Answer for optimization problems in coding interviews.',
       ],
       codeTitle: 'Iterative Binary Search (Dart)',
       codeSnippet: '''int binarySearch(List<int> arr, int target) {
@@ -300,9 +400,14 @@ bool search(TreeNode? root, int target) {
   return -1; // Not found
 }''',
     ),
-    'Graph Algorithms': TopicLesson(
+    TopicLesson(
+      id: 'graphs',
+      order: 7,
       title: 'Graph Algorithms',
+      subtitle: 'BFS (Queue) & DFS (Stack) traversal',
       category: 'Algorithms',
+      visualizerKey: 'graphs',
+      prerequisites: ['trees', 'stacks'],
       summary:
           'A Graph consists of vertices (nodes) connected by edges. Breadth-First Search (BFS) explores level by level using a Queue, while Depth-First Search (DFS) dives as deep as possible along each branch using a Stack.',
       keyConcepts: [
@@ -342,9 +447,14 @@ bool search(TreeNode? root, int target) {
   }
 }''',
     ),
-    'Dynamic Programming': TopicLesson(
+    TopicLesson(
+      id: 'dp',
+      order: 8,
       title: 'Dynamic Programming',
+      subtitle: 'Memoization & Bottom-Up Tabulation',
       category: 'Algorithms',
+      visualizerKey: 'dp',
+      prerequisites: ['trees', 'graphs'],
       summary:
           'Dynamic Programming (DP) solves complex problems by breaking them into overlapping subproblems, solving each subproblem once, and storing its result so it is never recomputed.',
       keyConcepts: [
@@ -381,5 +491,10 @@ bool search(TreeNode? root, int target) {
   return dp[n];
 }''',
     ),
-  };
+  ];
+
+  /// Quick lookup map keyed by topic title for backward compatibility.
+  static Map<String, TopicLesson> get lessons => {
+        for (final lesson in defaultLessons) lesson.title: lesson,
+      };
 }

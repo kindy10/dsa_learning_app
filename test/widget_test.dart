@@ -1,30 +1,22 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:dsa_learning_app/models/topic_lesson.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:dsa_learning_app/main.dart';
-
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('TopicLessonsRepository contains all 8 ordered DSA topics', () {
+    const lessons = TopicLessonsRepository.defaultLessons;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(lessons.length, 8);
+    expect(lessons.first.id, 'arrays');
+    expect(lessons.last.id, 'dp');
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  test('TopicLesson toMap and fromMap preserve all fields', () {
+    final original = TopicLessonsRepository.defaultLessons.first;
+    final restored = TopicLesson.fromMap(original.id, original.toMap());
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(restored.id, original.id);
+    expect(restored.title, original.title);
+    expect(restored.visualizerKey, original.visualizerKey);
+    expect(restored.complexities.length, original.complexities.length);
   });
 }

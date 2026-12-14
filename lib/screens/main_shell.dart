@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
 import 'home_screen.dart';
 import 'modules_screen.dart';
 import 'practice_screen.dart';
 import 'progress_screen.dart';
 
-/// MainShell is the root layout after the app launches.
-/// It holds the bottom NavigationBar and switches between the 4 main tabs.
+/// MainShell holds the bottom navigation bar and the shared ProgressProvider
+/// and CurriculumProvider so all four tabs stay synchronized with Cloud Firestore.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -19,21 +20,26 @@ class _MainShellState extends State<MainShell> {
   // Tracks the active tab index (0 = Home, 1 = Learn, 2 = Practice, 3 = Profile)
   int _currentIndex = 0;
 
-  //Shared state instance that lives for the entire lifecycle of MainShell
+  // Shared state instances that live for the entire lifecycle of MainShell
   final ProgressProvider _progressProvider = ProgressProvider();
+  final CurriculumProvider _curriculumProvider = CurriculumProvider();
 
   @override
-  void dispose(){
-    //Always dispose ChangeNotifiers when the owning widget is removed
+  void initState() {
+    super.initState();
+    // Fetch user progress and DSA curriculum topics from Cloud Firestore on login
+    _progressProvider.loadUserProgress();
+    _curriculumProvider.loadTopics();
+  }
+
+  @override
+  void dispose() {
+    // Always dispose ChangeNotifiers when the owning widget is removed
     _progressProvider.dispose();
+    _curriculumProvider.dispose();
     super.dispose();
   }
-  @override
-  void initState(){
-    super.initState();
-    //Fetch this user's saved progress from Cloud Firestore on login
-    _progressProvider.loadUserProgress();
-  }
+
   /// Helper method to switch tabs programmatically from child screens.
   void _switchTab(int index) {
     setState(() {
@@ -43,23 +49,22 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    // Built inside build() so we can pass the _switchTab callback to HomeScreen
     final List<Widget> screens = [
       HomeScreen(
         progressProvider: _progressProvider,
         onNavigateToLearn: () => _switchTab(1),
-        onNavigateToProfile: ()=> _switchTab(3),
-        ),
-       ModulesScreen(progressProvider: _progressProvider),
-      //const Center(child: Text('Practice Quiz', style: TextStyle(fontSize: 20))),
-       PracticeScreen(progressProvider: _progressProvider),
-      //const Center(child: Text('My Progress', style: TextStyle(fontSize: 20))),
-       ProgressScreen(progressProvider: _progressProvider)
+        onNavigateToProfile: () => _switchTab(3),
+      ),
+      ModulesScreen(
+        progressProvider: _progressProvider,
+        curriculumProvider: _curriculumProvider,
+      ),
+      PracticeScreen(progressProvider: _progressProvider),
+      ProgressScreen(progressProvider: _progressProvider),
     ];
-    
+
     return Scaffold(
       body: SafeArea(
-        // ListenableBuilder listens for loading completion from Firestore
         child: ListenableBuilder(
           listenable: _progressProvider,
           builder: (context, _) {
@@ -103,5 +108,4 @@ class _MainShellState extends State<MainShell> {
       ),
     );
   }
-  
 }
