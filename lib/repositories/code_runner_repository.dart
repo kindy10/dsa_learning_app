@@ -4,13 +4,12 @@ import '../models/coding_problem.dart';
 
 /// CodeRunnerRepository compiles and executes student code in a real isolated
 /// sandbox (Codapi) by wrapping the user's function with a per-problem test
-/// harness across Python, Dart, and C++.
+/// harness across Python and C++.
 class CodeRunnerRepository {
   static const String _codapiEndpoint = 'https://api.codapi.org/v1/exec';
 
   static const Map<String, String> _sandboxNames = {
     'python': 'python',
-    'dart': 'dart',
     'cpp': 'cpp',
   };
 
@@ -41,7 +40,8 @@ class CodeRunnerRepository {
         isLocalDryRun: false,
         runtimeMs: 0,
         caseResults: const [],
-        summaryMessage: 'Language "$language" is not supported.',
+        summaryMessage:
+            'Language "$language" is not supported. Use Python or C++.',
       );
     }
 
@@ -117,7 +117,8 @@ class CodeRunnerRepository {
     final Map<int, String> caseErrors = {};
 
     for (final rawLine in const LineSplitter().convert(stdoutText)) {
-      final resMatch = RegExp(r'^__DSA_CASE__(\d+)__=(.*)$').firstMatch(rawLine);
+      final resMatch =
+          RegExp(r'^__DSA_CASE__(\d+)__=(.*)$').firstMatch(rawLine);
       if (resMatch != null) {
         final idx = int.parse(resMatch.group(1)!);
         outputs[idx] = resMatch.group(2)!.trim();
@@ -131,7 +132,6 @@ class CodeRunnerRepository {
       }
     }
 
-    // Compilation failure, syntax error, or process crash before harness ran
     if (!ok || (outputs.isEmpty && caseErrors.isEmpty)) {
       final rawErr = stderrText.trim().isNotEmpty
           ? stderrText.trim()
@@ -163,7 +163,6 @@ class CodeRunnerRepository {
       );
     }
 
-    // Evaluate each test case strictly
     final List<TestCaseResult> results = [];
     bool hadRuntimeError = false;
 
@@ -226,23 +225,16 @@ class CodeRunnerRepository {
     );
   }
 
-  /// Wraps user code with the appropriate language driver for the problem.
   String _buildProgramWithHarness({
     required String problemId,
     required String language,
     required String userCode,
     required List<TestCase> testCases,
   }) {
-    switch (language) {
-      case 'python':
-        return _buildPythonHarness(problemId, userCode, testCases);
-      case 'dart':
-        return _buildDartHarness(problemId, userCode, testCases);
-      case 'cpp':
-        return _buildCppHarness(problemId, userCode, testCases);
-      default:
-        return userCode;
+    if (language == 'python') {
+      return _buildPythonHarness(problemId, userCode, testCases);
     }
+    return _buildCppHarness(problemId, userCode, testCases);
   }
 
   // ===========================================================================
@@ -367,158 +359,6 @@ if __name__ == '__main__':
             print(f"__DSA_CASE__{_i}__={_out}")
         except Exception as _e:
             print(f"__DSA_ERR__{_i}__={type(_e).__name__}: {_e}")
-''';
-  }
-
-  // ===========================================================================
-  // DART HARNESS
-  // ===========================================================================
-  String _dartEscape(String s) => s
-      .replaceAll(r'\', r'\\')
-      .replaceAll('"', r'\"')
-      .replaceAll(r'$', r'\$')
-      .replaceAll('\n', r'\n');
-
-  String _buildDartHarness(
-    String problemId,
-    String userCode,
-    List<TestCase> testCases,
-  ) {
-    final casesList =
-        testCases.map((t) => '"${_dartEscape(t.input)}"').join(', ');
-
-    final String helperClasses = switch (problemId) {
-      'reverse_linked_list' => '''
-class Node {
-  int val;
-  Node? next;
-  int get value => val;
-  Node(this.val, [this.next]);
-}
-''',
-      'max_depth_bst' => '''
-class TreeNode {
-  int val;
-  TreeNode? left;
-  TreeNode? right;
-  TreeNode(this.val, [this.left, this.right]);
-}
-''',
-      _ => '',
-    };
-
-    final String runnerBody = switch (problemId) {
-      'two_sum' => '''
-  final lines = inp.split('\\n');
-  final nums = lines[0].trim().isEmpty
-      ? <int>[]
-      : lines[0].trim().split(RegExp(r'\\s+')).map(int.parse).toList();
-  final target = int.parse(lines[1].trim());
-  final res = twoSum(nums, target);
-  return res.join(' ');
-''',
-      'reverse_linked_list' => '''
-  final tokens = inp.trim().isEmpty
-      ? <String>[]
-      : inp.trim().split(RegExp(r'\\s+'));
-  final dummy = Node(0);
-  var cur = dummy;
-  for (final t in tokens) {
-    cur.next = Node(int.parse(t));
-    cur = cur.next!;
-  }
-  var res = reverseList(dummy.next);
-  final out = <String>[];
-  var steps = 0;
-  while (res != null && steps < 10000) {
-    out.add('\${res.val}');
-    res = res.next;
-    steps++;
-  }
-  if (steps >= 10000) throw StateError('Cycle detected in reversed linked list');
-  return out.join(' ');
-''',
-      'valid_parentheses' => '''
-  return isValid(inp) ? 'true' : 'false';
-''',
-      'max_depth_bst' => '''
-  final tokens = inp.trim().isEmpty
-      ? <String>[]
-      : inp.trim().split(RegExp(r'\\s+'));
-  TreeNode? root;
-  if (tokens.isNotEmpty && tokens[0] != 'null') {
-    root = TreeNode(int.parse(tokens[0]));
-    final q = <TreeNode>[root];
-    var idx = 1;
-    while (q.isNotEmpty && idx < tokens.length) {
-      final node = q.removeAt(0);
-      if (idx < tokens.length && tokens[idx] != 'null') {
-        node.left = TreeNode(int.parse(tokens[idx]));
-        q.add(node.left!);
-      }
-      idx++;
-      if (idx < tokens.length && tokens[idx] != 'null') {
-        node.right = TreeNode(int.parse(tokens[idx]));
-        q.add(node.right!);
-      }
-      idx++;
-    }
-  }
-  return '\${maxDepth(root)}';
-''',
-      'sort_colors' => '''
-  final nums = inp.trim().isEmpty
-      ? <int>[]
-      : inp.trim().split(RegExp(r'\\s+')).map(int.parse).toList();
-  sortColors(nums);
-  return nums.join(' ');
-''',
-      'binary_search_impl' => '''
-  final lines = inp.split('\\n');
-  final nums = lines[0].trim().isEmpty
-      ? <int>[]
-      : lines[0].trim().split(RegExp(r'\\s+')).map(int.parse).toList();
-  final target = int.parse(lines[1].trim());
-  return '\${search(nums, target)}';
-''',
-      'number_of_islands' => '''
-  final lines = inp.split('\\n');
-  final dims = lines[0].trim().split(RegExp(r'\\s+'));
-  final r = int.parse(dims[0]);
-  final grid = List.generate(
-    r,
-    (i) => lines[1 + i].trim().split(''),
-  );
-  return '\${numIslands(grid)}';
-''',
-      'climbing_stairs' => '''
-  return '\${climbStairs(int.parse(inp.trim()))}';
-''',
-      _ => "  throw UnsupportedError('Unknown problem id: $problemId');\n",
-    };
-
-    return '''
-import 'dart:math';
-
-$userCode
-
-$helperClasses
-
-String __dsaRunOne(String inp) {
-$runnerBody
-}
-
-void main() {
-  const cases = <String>[$casesList];
-  for (var i = 0; i < cases.length; i++) {
-    try {
-      final out = __dsaRunOne(cases[i]);
-      print('__DSA_CASE__\${i}__=\$out');
-    } catch (e) {
-      print('__DSA_ERR__\${i}__=\$e');
-    }
-  }
-}
 ''';
   }
 

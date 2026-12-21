@@ -1,4 +1,4 @@
-/// Difficulty tiers for DSA quizzes.
+/// Difficulty levels for tiered DSA quiz questions.
 enum QuizDifficulty {
   easy('Easy'),
   medium('Medium'),
@@ -19,36 +19,53 @@ enum QuizDifficulty {
   }
 }
 
-/// Represents a single multiple-choice DSA question with optional code-tracing
-/// snippet and Firestore serialization.
+/// Represents a single DSA quiz question stored in `quizzes/{questionId}`.
+/// Code-based questions store both `python` and `cpp` snippets (no Dart).
 class QuizQuestion {
   final String id;
   final int order;
   final String topicId;
   final String topic;
-  final String category; // 'Data Structures' or 'Algorithms'
   final QuizDifficulty difficulty;
   final String questionType; // 'conceptual', 'code_trace', 'spot_the_bug', 'complexity_trap'
   final String question;
-  final String? codeSnippet;
+  final Map<String, String>? codeSnippets; // keys: 'python', 'cpp'
   final List<String> options;
   final int correctIndex;
   final String explanation;
 
   const QuizQuestion({
     required this.id,
-    required this.order,
+    this.order = 99,
     required this.topicId,
     required this.topic,
-    required this.category,
     required this.difficulty,
     required this.questionType,
     required this.question,
-    this.codeSnippet,
+    this.codeSnippets,
     required this.options,
     required this.correctIndex,
     required this.explanation,
   });
+
+  /// Backward-compatible getter returning the Python snippet (or C++ fallback).
+  String? get codeSnippet {
+    final snippets = codeSnippets;
+    if (snippets == null || snippets.isEmpty) return null;
+    return snippets['python'] ?? snippets['cpp'];
+  }
+
+  /// Returns the code snippet for the requested language (`python` or `cpp`).
+  String? snippetFor(String language) {
+    final snippets = codeSnippets;
+    if (snippets == null || snippets.isEmpty) return null;
+    return snippets[language] ?? codeSnippet;
+  }
+
+  bool get hasMultiLanguageCode =>
+      codeSnippets != null &&
+      codeSnippets!.containsKey('python') &&
+      codeSnippets!.containsKey('cpp');
 
   String get questionTypeLabel {
     switch (questionType) {
@@ -68,343 +85,494 @@ class QuizQuestion {
         'order': order,
         'topicId': topicId,
         'topic': topic,
-        'category': category,
         'difficulty': difficulty.label,
         'questionType': questionType,
         'question': question,
         'codeSnippet': codeSnippet,
+        'codeSnippets': codeSnippets,
         'options': options,
         'correctIndex': correctIndex,
         'explanation': explanation,
       };
 
+  /// Reconstructs a QuizQuestion from Firestore, keeping only `python` and
+  /// `cpp` snippets and falling back to bundled defaults for legacy Dart docs.
   factory QuizQuestion.fromMap(String docId, Map<String, dynamic> map) {
+    final resolvedId = (map['id'] as String?) ?? docId;
+    final fallback = DefaultQuizzesRepository.findDefaultById(resolvedId);
+
+    final Map<String, String> parsedSnippets = {};
+    final rawSnippets = map['codeSnippets'];
+    if (rawSnippets is Map) {
+      rawSnippets.forEach((key, value) {
+        final k = key.toString().toLowerCase();
+        if ((k == 'python' || k == 'cpp') &&
+            value != null &&
+            value.toString().trim().isNotEmpty) {
+          parsedSnippets[k] = value.toString();
+        }
+      });
+    }
+
+    if (fallback?.codeSnippets != null) {
+      for (final entry in fallback!.codeSnippets!.entries) {
+        parsedSnippets.putIfAbsent(entry.key, () => entry.value);
+      }
+    } else if (parsedSnippets.isEmpty) {
+      final legacySingle = (map['codeSnippet'] as String?) ?? '';
+      if (legacySingle.trim().isNotEmpty) {
+        parsedSnippets['python'] = legacySingle;
+      }
+    }
+
     return QuizQuestion(
-      id: (map['id'] as String?) ?? docId,
-      order: (map['order'] as num?)?.toInt() ?? 99,
-      topicId: (map['topicId'] as String?) ?? 'arrays',
-      topic: (map['topic'] as String?) ?? 'Arrays',
-      category: (map['category'] as String?) ?? 'Data Structures',
+      id: resolvedId,
+      order: (map['order'] as num?)?.toInt() ?? fallback?.order ?? 99,
+      topicId: (map['topicId'] as String?) ?? fallback?.topicId ?? 'arrays',
+      topic: (map['topic'] as String?) ?? fallback?.topic ?? 'Arrays',
       difficulty: QuizDifficulty.fromString(map['difficulty'] as String?),
-      questionType: (map['questionType'] as String?) ?? 'conceptual',
-      question: (map['question'] as String?) ?? '',
-      codeSnippet: map['codeSnippet'] as String?,
-      options: List<String>.from(map['options'] ?? const []),
-      correctIndex: (map['correctIndex'] as num?)?.toInt() ?? 0,
-      explanation: (map['explanation'] as String?) ?? '',
+      questionType: (map['questionType'] as String?) ??
+          fallback?.questionType ??
+          'conceptual',
+      question: (map['question'] as String?) ?? fallback?.question ?? '',
+      codeSnippets: parsedSnippets.isEmpty ? null : parsedSnippets,
+      options: List<String>.from(map['options'] ?? fallback?.options ?? const []),
+      correctIndex: (map['correctIndex'] as num?)?.toInt() ??
+          fallback?.correctIndex ??
+          0,
+      explanation:
+          (map['explanation'] as String?) ?? fallback?.explanation ?? '',
     );
   }
 }
 
-/// Curated default bank of Easy, Medium, and Hard DSA questions across all 8 topics.
-/// Used both for offline fallback and initial seeding into Firestore (`quizzes/{id}`).
+/// Curated 16-question DSA bank (2 per topic) using Python and C++ only.
+/// Used for offline fallback and one-time Firestore seeding (`quizzes/{id}`).
 class DefaultQuizzesRepository {
+  static QuizQuestion? findDefaultById(String id) {
+    for (final q in defaultQuestions) {
+      if (q.id == id) return q;
+    }
+    return null;
+  }
+
   static const List<QuizQuestion> defaultQuestions = [
-    // ==================== EASY ====================
+    // ==================== ARRAYS ====================
     QuizQuestion(
-      id: 'q_arrays_easy_1',
+      id: 'q_arrays_1',
       order: 1,
       topicId: 'arrays',
       topic: 'Arrays',
-      category: 'Data Structures',
       difficulty: QuizDifficulty.easy,
       questionType: 'conceptual',
-      question: 'What is the time complexity of accessing an element by index in an Array?',
-      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
-      correctIndex: 0,
+      question:
+          'Why does accessing an element by index (`arr[i]`) run in O(1) time in an array?',
+      options: [
+        'Elements are always sorted in ascending order',
+        'Contiguous memory allows direct address calculation',
+        'Arrays internally maintain a hash table of indices',
+        'The CPU stores the entire array inside one register',
+      ],
+      correctIndex: 1,
       explanation:
-          'Contiguous memory lets the CPU compute the exact memory offset in O(1) constant time.',
+          'Because array slots are equal-sized and laid out contiguously in RAM, the address of index i is simply base_address + i * element_size.',
     ),
     QuizQuestion(
-      id: 'q_linked_list_easy_1',
+      id: 'q_arrays_2',
       order: 2,
-      topicId: 'linked_list',
-      topic: 'Linked List',
-      category: 'Data Structures',
-      difficulty: QuizDifficulty.easy,
-      questionType: 'conceptual',
-      question: 'What does the tail node of a singly Linked List point to?',
-      options: ['The head node', 'Itself', 'null', 'The middle node'],
-      correctIndex: 2,
-      explanation:
-          'The final node’s next reference is null to mark the end of the list.',
-    ),
-    QuizQuestion(
-      id: 'q_stacks_easy_1',
-      order: 3,
-      topicId: 'stacks',
-      topic: 'Stacks',
-      category: 'Data Structures',
-      difficulty: QuizDifficulty.easy,
-      questionType: 'conceptual',
-      question: 'Which data structure follows the LIFO (Last-In, First-Out) principle?',
-      options: ['Queue', 'Stack', 'Linked List', 'Binary Tree'],
-      correctIndex: 1,
-      explanation:
-          'A Stack pushes and pops elements exclusively from the TOP (LIFO).',
-    ),
-    QuizQuestion(
-      id: 'q_searching_easy_1',
-      order: 4,
-      topicId: 'searching',
-      topic: 'Searching',
-      category: 'Algorithms',
-      difficulty: QuizDifficulty.easy,
-      questionType: 'conceptual',
-      question: 'Which prerequisite is strictly required before running Binary Search?',
-      options: [
-        'The array must have even length',
-        'The array must be sorted',
-        'All elements must be positive',
-        'No duplicate values allowed',
-      ],
-      correctIndex: 1,
-      explanation:
-          'Binary Search eliminates half the array per step, which only works when elements are sorted.',
-    ),
-    QuizQuestion(
-      id: 'q_graphs_easy_1',
-      order: 5,
-      topicId: 'graphs',
-      topic: 'Graph Algorithms',
-      category: 'Algorithms',
-      difficulty: QuizDifficulty.easy,
-      questionType: 'conceptual',
-      question: 'Which auxiliary data structure is standard for Breadth-First Search (BFS)?',
-      options: ['Stack', 'Priority Queue', 'FIFO Queue', 'Hash Set only'],
-      correctIndex: 2,
-      explanation:
-          'BFS explores neighbors level-by-level using a First-In, First-Out (FIFO) Queue.',
-    ),
-
-    // ==================== MEDIUM ====================
-    QuizQuestion(
-      id: 'q_trees_med_1',
-      order: 6,
-      topicId: 'trees',
-      topic: 'Trees',
-      category: 'Data Structures',
-      difficulty: QuizDifficulty.medium,
-      questionType: 'code_trace',
-      question: 'What will `out` contain after calling `traverse` on a BST built from [40, 20, 60, 10, 30]?',
-      codeSnippet: '''void traverse(TreeNode? root, List<int> out) {
-  if (root == null) return;
-  traverse(root.left, out);
-  out.add(root.val);
-  traverse(root.right, out);
-}''',
-      options: [
-        '[40, 20, 10, 30, 60]',
-        '[10, 20, 30, 40, 60]',
-        '[10, 30, 20, 60, 40]',
-        '[60, 40, 30, 20, 10]',
-      ],
-      correctIndex: 1,
-      explanation:
-          'Left → Root → Right is an In-Order traversal, which always visits BST nodes in ascending sorted order.',
-    ),
-    QuizQuestion(
-      id: 'q_sorting_med_1',
-      order: 7,
-      topicId: 'sorting',
-      topic: 'Sorting',
-      category: 'Algorithms',
-      difficulty: QuizDifficulty.medium,
-      questionType: 'complexity_trap',
-      question: 'What is the best-case time complexity of Insertion Sort on an already sorted array?',
-      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
-      correctIndex: 2,
-      explanation:
-          'When the array is already sorted, the inner while-loop never swaps, resulting in O(n) comparisons.',
-    ),
-    QuizQuestion(
-      id: 'q_searching_med_1',
-      order: 8,
-      topicId: 'searching',
-      topic: 'Searching',
-      category: 'Algorithms',
-      difficulty: QuizDifficulty.medium,
-      questionType: 'code_trace',
-      question: 'Why is `mid = low + (high - low) ~/ 2` preferred over `(low + high) ~/ 2`?',
-      options: [
-        'It executes faster on modern CPUs',
-        'It prevents integer overflow when low + high exceeds max int',
-        'It handles negative array indices',
-        'It avoids division by zero',
-      ],
-      correctIndex: 1,
-      explanation:
-          'In fixed-width integer languages (C++, Java), `low + high` can overflow; `low + (high - low) ~/ 2` stays safely within bounds.',
-    ),
-    QuizQuestion(
-      id: 'q_stacks_med_1',
-      order: 9,
-      topicId: 'stacks',
-      topic: 'Stacks',
-      category: 'Data Structures',
-      difficulty: QuizDifficulty.medium,
-      questionType: 'code_trace',
-      question: 'What does this stack-based function return for input `"({[]})"`?',
-      codeSnippet: '''bool isValid(String s) {
-  final stack = <String>[];
-  const pairs = {')': '(', ']': '[', '}': '{'};
-  for (final ch in s.split('')) {
-    if (pairs.containsValue(ch)) {
-      stack.add(ch);
-    } else if (stack.isEmpty || stack.removeLast() != pairs[ch]) {
-      return false;
-    }
-  }
-  return stack.isEmpty;
-}''',
-      options: [
-        'true',
-        'false',
-        'Throws RangeError',
-        'true only if length is odd',
-      ],
-      correctIndex: 0,
-      explanation:
-          'Every closing bracket matches the most recently opened bracket on top of the stack, leaving the stack empty.',
-    ),
-    QuizQuestion(
-      id: 'q_dp_med_1',
-      order: 10,
-      topicId: 'dp',
-      topic: 'Dynamic Programming',
-      category: 'Algorithms',
-      difficulty: QuizDifficulty.medium,
-      questionType: 'complexity_trap',
-      question: 'What is the time and space complexity of Bottom-Up Fibonacci Tabulation?',
-      options: [
-        'Time: O(2ⁿ), Space: O(n)',
-        'Time: O(n), Space: O(n)',
-        'Time: O(n log n), Space: O(1)',
-        'Time: O(n²), Space: O(n)',
-      ],
-      correctIndex: 1,
-      explanation:
-          'Filling a 1D DP table of size n+1 takes a single O(n) loop and O(n) auxiliary memory.',
-    ),
-    QuizQuestion(
-      id: 'q_arrays_med_1',
-      order: 11,
       topicId: 'arrays',
       topic: 'Arrays',
-      category: 'Data Structures',
       difficulty: QuizDifficulty.medium,
+      questionType: 'code_trace',
+      question: 'What value is printed after these dynamic array operations?',
+      codeSnippets: {
+        'python': '''nums = [10, 20, 30, 40]
+nums.insert(1, 99)
+nums.pop(3)
+print(nums[2])''',
+        'cpp': '''vector<int> nums = {10, 20, 30, 40};
+nums.insert(nums.begin() + 1, 99);
+nums.erase(nums.begin() + 3);
+cout << nums[2];''',
+      },
+      options: ['99', '20', '30', '40'],
+      correctIndex: 1,
+      explanation:
+          'Inserting 99 at index 1 gives [10, 99, 20, 30, 40]. Removing index 3 drops 30, leaving [10, 99, 20, 40], so index 2 is 20.',
+    ),
+
+    // ==================== LINKED LIST ====================
+    QuizQuestion(
+      id: 'q_ll_1',
+      order: 3,
+      topicId: 'linked_list',
+      topic: 'Linked List',
+      difficulty: QuizDifficulty.easy,
       questionType: 'complexity_trap',
-      question: 'Why is appending to a Dynamic Array (Dart List) described as "Amortized O(1)"?',
+      question:
+          'What is the time complexity of inserting a node at the head of a singly linked list when you already have the head pointer?',
+      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
+      correctIndex: 0,
+      explanation:
+          'You only point the new node to the current head and reassign head—no shifting or traversal required.',
+    ),
+    QuizQuestion(
+      id: 'q_ll_2',
+      order: 4,
+      topicId: 'linked_list',
+      topic: 'Linked List',
+      difficulty: QuizDifficulty.medium,
+      questionType: 'spot_the_bug',
+      question: 'What bug breaks this iterative linked list reversal?',
+      codeSnippets: {
+        'python': '''def reverse_list(head):
+    prev, curr = None, head
+    while curr:
+        curr.next = prev
+        nxt = curr.next
+        prev = curr
+        curr = nxt
+    return prev''',
+        'cpp': '''ListNode* reverseList(ListNode* head) {
+    ListNode* prev = nullptr;
+    ListNode* curr = head;
+    while (curr != nullptr) {
+        curr->next = prev;
+        ListNode* nxt = curr->next;
+        prev = curr;
+        curr = nxt;
+    }
+    return prev;
+}''',
+      },
       options: [
-        'Because arrays never run out of capacity',
-        'Occasional O(n) resizes are spread across many O(1) appends',
-        'Inserting at index 0 is also O(1)',
-        'It uses a linked list internally',
+        'Loop condition should check only the tail node',
+        'The next pointer is overwritten before being saved',
+        'It should return head instead of prev',
+        'prev must be initialized to head',
       ],
       correctIndex: 1,
       explanation:
-          'Doubling capacity during rare resize operations averages out to O(1) cost per append over n insertions.',
+          'Save nxt = curr.next (or curr->next) before setting it to prev; otherwise the reference to the remainder of the list is lost immediately.',
     ),
 
-    // ==================== HARD ====================
+    // ==================== STACKS ====================
     QuizQuestion(
-      id: 'q_trees_hard_1',
-      order: 12,
+      id: 'q_stacks_1',
+      order: 5,
+      topicId: 'stacks',
+      topic: 'Stacks',
+      difficulty: QuizDifficulty.easy,
+      questionType: 'conceptual',
+      question: 'Which ordering principle governs a Stack data structure?',
+      options: [
+        'FIFO (First-In, First-Out)',
+        'LIFO (Last-In, First-Out)',
+        'Sorted priority order',
+        'Random access order',
+      ],
+      correctIndex: 1,
+      explanation:
+          'A Stack removes the most recently added item first—Last-In, First-Out (LIFO).',
+    ),
+    QuizQuestion(
+      id: 'q_stacks_2',
+      order: 6,
+      topicId: 'stacks',
+      topic: 'Stacks',
+      difficulty: QuizDifficulty.medium,
+      questionType: 'code_trace',
+      question: 'What value is printed at the end of these stack operations?',
+      codeSnippets: {
+        'python': '''st = []
+st.append(3)
+st.append(7)
+st.append(2)
+st.pop()
+st.append(9)
+st.pop()
+print(st[-1])''',
+        'cpp': '''stack<int> st;
+st.push(3);
+st.push(7);
+st.push(2);
+st.pop();
+st.push(9);
+st.pop();
+cout << st.top();''',
+      },
+      options: ['3', '7', '2', '9'],
+      correctIndex: 1,
+      explanation:
+          'After pushing 3, 7, 2 the first pop removes 2. Pushing 9 puts 9 on top, the second pop removes 9, leaving 7 at the top.',
+    ),
+
+    // ==================== TREES ====================
+    QuizQuestion(
+      id: 'q_trees_1',
+      order: 7,
       topicId: 'trees',
       topic: 'Trees',
-      category: 'Data Structures',
+      difficulty: QuizDifficulty.easy,
+      questionType: 'conceptual',
+      question:
+          'Which traversal visits a Binary Search Tree (BST) with unique keys in strictly ascending order?',
+      options: [
+        'Pre-Order (Root-Left-Right)',
+        'In-Order (Left-Root-Right)',
+        'Post-Order (Left-Right-Root)',
+        'Level-Order (BFS)',
+      ],
+      correctIndex: 1,
+      explanation:
+          'Because every left subtree holds smaller keys and every right subtree holds larger keys, Left-Root-Right produces sorted output.',
+    ),
+    QuizQuestion(
+      id: 'q_trees_2',
+      order: 8,
+      topicId: 'trees',
+      topic: 'Trees',
       difficulty: QuizDifficulty.hard,
       questionType: 'complexity_trap',
       question:
-          'What happens if you insert sorted keys [1, 2, 3, 4, 5, 6] into an unbalanced BST and search for 6?',
+          'If you insert sorted numbers [1, 2, 3, ..., n] into a plain (unbalanced) BST, what is the worst-case search complexity for n?',
+      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+      correctIndex: 2,
+      explanation:
+          'Sorted insertions create a completely right-skewed chain of height n (essentially a linked list), degrading search to O(n).',
+    ),
+
+    // ==================== SORTING ====================
+    QuizQuestion(
+      id: 'q_sorting_1',
+      order: 9,
+      topicId: 'sorting',
+      topic: 'Sorting',
+      difficulty: QuizDifficulty.easy,
+      questionType: 'complexity_trap',
+      question:
+          'Which sorting algorithm guarantees O(n log n) time complexity even in the worst case?',
+      options: ['Bubble Sort', 'Selection Sort', 'Insertion Sort', 'Merge Sort'],
+      correctIndex: 3,
+      explanation:
+          'Merge Sort always splits the array in half and merges in O(n), giving O(n log n) in best, average, and worst cases.',
+    ),
+    QuizQuestion(
+      id: 'q_sorting_2',
+      order: 10,
+      topicId: 'sorting',
+      topic: 'Sorting',
+      difficulty: QuizDifficulty.medium,
+      questionType: 'code_trace',
+      question:
+          'What is the array immediately after the first outer loop pass (i = 0) of this Bubble Sort?',
+      codeSnippets: {
+        'python': '''arr = [5, 1, 4, 2]
+for i in range(len(arr) - 1):
+    for j in range(len(arr) - i - 1):
+        if arr[j] > arr[j + 1]:
+            arr[j], arr[j + 1] = arr[j + 1], arr[j]''',
+        'cpp': '''vector<int> arr = {5, 1, 4, 2};
+int n = arr.size();
+for (int i = 0; i < n - 1; i++) {
+    for (int j = 0; j < n - i - 1; j++) {
+        if (arr[j] > arr[j + 1]) {
+            swap(arr[j], arr[j + 1]);
+        }
+    }
+}''',
+      },
       options: [
-        'Search takes O(log n) because BSTs self-balance',
-        'Search degenerates to O(n) because the tree forms a right-skewed chain',
-        'Duplicate keys throw an exception',
-        'Root automatically rotates to 3',
+        '[1, 2, 4, 5]',
+        '[1, 4, 2, 5]',
+        '[1, 5, 4, 2]',
+        '[4, 1, 2, 5]',
       ],
       correctIndex: 1,
       explanation:
-          'Without self-balancing (AVL/Red-Black), sorted insertions create a linked list of height n, degrading search to O(n).',
+          'Pass i = 0 swaps (5,1) -> [1,5,4,2], then (5,4) -> [1,4,5,2], then (5,2) -> [1,4,2,5]. The largest value bubbles to the end.',
+    ),
+
+    // ==================== SEARCHING ====================
+    QuizQuestion(
+      id: 'q_searching_1',
+      order: 11,
+      topicId: 'searching',
+      topic: 'Searching',
+      difficulty: QuizDifficulty.easy,
+      questionType: 'conceptual',
+      question:
+          'What precondition must hold for standard Binary Search to return accurate results?',
+      options: [
+        'The array length must be a power of 2',
+        'The array must contain only positive numbers',
+        'The array must be sorted',
+        'The array must contain no duplicate values',
+      ],
+      correctIndex: 2,
+      explanation:
+          'Binary Search discards half the search space based on ordering; unsorted data invalidates that assumption.',
     ),
     QuizQuestion(
-      id: 'q_linked_list_hard_1',
-      order: 13,
-      topicId: 'linked_list',
-      topic: 'Linked List',
-      category: 'Data Structures',
+      id: 'q_searching_2',
+      order: 12,
+      topicId: 'searching',
+      topic: 'Searching',
       difficulty: QuizDifficulty.hard,
       questionType: 'spot_the_bug',
-      question: 'Identify the subtle pointer bug in this Linked List reversal function:',
-      codeSnippet: '''Node? reverse(Node? head) {
-  Node? prev;
-  Node? curr = head;
-  while (curr != null) {
-    curr.next = prev;
-    prev = curr;
-    curr = curr.next;
-  }
-  return prev;
+      question:
+          'Why does this Binary Search fail to find the target in a 1-element array such as [5] with target = 5?',
+      codeSnippets: {
+        'python': '''def binary_search(arr, target):
+    low, high = 0, len(arr) - 1
+    while low < high:
+        mid = low + (high - low) // 2
+        if arr[mid] == target:
+            return mid
+        elif arr[mid] < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+    return -1''',
+        'cpp': '''int binarySearch(const vector<int>& arr, int target) {
+    int low = 0, high = (int)arr.size() - 1;
+    while (low < high) {
+        int mid = low + (high - low) / 2;
+        if (arr[mid] == target) return mid;
+        if (arr[mid] < target) low = mid + 1;
+        else high = mid - 1;
+    }
+    return -1;
 }''',
+      },
       options: [
-        'It returns `prev` instead of `curr`',
-        'Overwriting `curr.next` before saving `nextTemp` loses the rest of the list',
-        'The loop condition should be `curr.next != null`',
-        'There is no bug; it reverses properly',
+        'mid should be computed as (low + high) * 2',
+        'The loop condition should be low <= high',
+        'low should be updated to mid - 1',
+        'It should return 0 instead of -1 when missing',
       ],
       correctIndex: 1,
       explanation:
-          'Setting `curr.next = prev` first causes `curr = curr.next` to jump backward to `prev` instead of advancing forward.',
+          'When low == high, there is still one unchecked candidate at index low. Using low < high skips it and returns -1.',
+    ),
+
+    // ==================== GRAPHS ====================
+    QuizQuestion(
+      id: 'q_graphs_1',
+      order: 13,
+      topicId: 'graphs',
+      topic: 'Graph Algorithms',
+      difficulty: QuizDifficulty.easy,
+      questionType: 'conceptual',
+      question:
+          'Which auxiliary data structure powers Breadth-First Search (BFS) to guarantee shortest paths in unweighted graphs?',
+      options: [
+        'Stack (LIFO)',
+        'Queue (FIFO)',
+        'Unordered hash map only',
+        'Reversed linked list',
+      ],
+      correctIndex: 1,
+      explanation:
+          'A FIFO Queue explores vertices in expanding distance layers from the source, so the first visit is along a shortest unweighted path.',
     ),
     QuizQuestion(
-      id: 'q_graphs_hard_1',
+      id: 'q_graphs_2',
       order: 14,
       topicId: 'graphs',
       topic: 'Graph Algorithms',
-      category: 'Algorithms',
       difficulty: QuizDifficulty.hard,
-      questionType: 'complexity_trap',
+      questionType: 'spot_the_bug',
       question:
-          'In a connected graph with V vertices and E edges, what is the worst-case time complexity of DFS using an adjacency list?',
-      options: ['O(V)', 'O(E)', 'O(V + E)', 'O(V × E)'],
-      correctIndex: 2,
-      explanation:
-          'Each vertex is visited once O(V) and every edge in the adjacency lists is inspected at most twice O(E), totaling O(V + E).',
-    ),
-    QuizQuestion(
-      id: 'q_dp_hard_1',
-      order: 15,
-      topicId: 'dp',
-      topic: 'Dynamic Programming',
-      category: 'Algorithms',
-      difficulty: QuizDifficulty.hard,
-      questionType: 'complexity_trap',
-      question:
-          'You have coins [1, 3, 4] and want the minimum coins to make amount 6. What does a Greedy choice vs. DP return?',
+          'What happens if you run this traversal on a graph with a cycle (such as A → B → A)?',
+      codeSnippets: {
+        'python': '''def dfs(graph, start):
+    stack = [start]
+    order = []
+    while stack:
+        node = stack.pop()
+        order.append(node)
+        for neighbor in graph.get(node, []):
+            stack.append(neighbor)
+    return order''',
+        'cpp': '''vector<string> dfs(unordered_map<string, vector<string>>& graph, const string& start) {
+    stack<string> st;
+    st.push(start);
+    vector<string> order;
+    while (!st.empty()) {
+        string node = st.top();
+        st.pop();
+        order.push_back(node);
+        for (const string& neighbor : graph[node]) {
+            st.push(neighbor);
+        }
+    }
+    return order;
+}''',
+      },
       options: [
-        'Both return 2 coins',
-        'Greedy picks 4+1+1 (3 coins), while DP finds optimal 3+3 (2 coins)',
-        'Greedy picks 3+3 (2 coins), while DP returns 3 coins',
-        'Neither can solve amount 6',
+        'It automatically finds the shortest cycle',
+        'It loops indefinitely because there is no visited set',
+        'It visits only leaf vertices',
+        'It terminates immediately on the first pop',
       ],
       correctIndex: 1,
       explanation:
-          'Coin Change lacks the greedy-choice property for arbitrary coin sets; DP evaluates all subproblems to find 3 + 3 = 2 coins.',
+          'Without tracking visited nodes, A pushes B and B pushes A forever, resulting in an infinite loop (and unbounded memory growth).',
     ),
+
+    // ==================== DYNAMIC PROGRAMMING ====================
     QuizQuestion(
-      id: 'q_sorting_hard_1',
-      order: 16,
-      topicId: 'sorting',
-      topic: 'Sorting',
-      category: 'Algorithms',
-      difficulty: QuizDifficulty.hard,
+      id: 'q_dp_1',
+      order: 15,
+      topicId: 'dp',
+      topic: 'Dynamic Programming',
+      difficulty: QuizDifficulty.medium,
       questionType: 'complexity_trap',
       question:
-          'Which sorting algorithm is NOT in-place in its standard array implementation and requires O(n) auxiliary space?',
-      options: ['Heap Sort', 'Insertion Sort', 'Merge Sort', 'Selection Sort'],
+          'How does naive recursive Fibonacci compare in time complexity to bottom-up DP tabulation?',
+      options: [
+        'O(n²) vs O(n)',
+        'O(2ⁿ) vs O(n)',
+        'O(n log n) vs O(log n)',
+        'O(n!) vs O(n²)',
+      ],
+      correctIndex: 1,
+      explanation:
+          'Naive recursion recomputes overlapping subproblems exponentially in O(2ⁿ); tabulation computes each state once in O(n).',
+    ),
+    QuizQuestion(
+      id: 'q_dp_2',
+      order: 16,
+      topicId: 'dp',
+      topic: 'Dynamic Programming',
+      difficulty: QuizDifficulty.hard,
+      questionType: 'code_trace',
+      question: 'What value does solve(5) return?',
+      codeSnippets: {
+        'python': '''def solve(n):
+    if n <= 2:
+        return n
+    dp = [0] * (n + 1)
+    dp[1], dp[2] = 1, 2
+    for i in range(3, n + 1):
+        dp[i] = dp[i - 1] + dp[i - 2]
+    return dp[n]''',
+        'cpp': '''int solve(int n) {
+    if (n <= 2) return n;
+    vector<int> dp(n + 1, 0);
+    dp[1] = 1;
+    dp[2] = 2;
+    for (int i = 3; i <= n; i++) {
+        dp[i] = dp[i - 1] + dp[i - 2];
+    }
+    return dp[n];
+}''',
+      },
+      options: ['5', '7', '8', '13'],
       correctIndex: 2,
       explanation:
-          'Standard array Merge Sort allocates a temporary O(n) buffer while merging two sorted subarrays.',
+          'With dp[1] = 1 and dp[2] = 2: dp[3] = 3, dp[4] = 5, and dp[5] = 8.',
     ),
   ];
 }

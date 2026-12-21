@@ -18,15 +18,17 @@ void main() {
     expect(result.verdict, 'Compile Error');
   });
 
-  test('unsupported language fails cleanly without accepting', () async {
-    final result = await runner.execute(
-      problem: twoSum,
-      language: 'rust',
-      sourceCode: 'fn main() {}',
-      testCases: twoSum.visibleTestCases,
-    );
+  test('unsupported languages including dart fail cleanly', () async {
+    for (final lang in ['dart', 'rust']) {
+      final result = await runner.execute(
+        problem: twoSum,
+        language: lang,
+        sourceCode: 'void main() {}',
+        testCases: twoSum.visibleTestCases,
+      );
 
-    expect(result.isAccepted, isFalse);
-    expect(result.verdict, 'Unsupported Language');
+      expect(result.isAccepted, isFalse);
+      expect(result.verdict, 'Unsupported Language');
+    }
   });
 }

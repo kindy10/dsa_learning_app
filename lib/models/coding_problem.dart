@@ -90,33 +90,76 @@ class TestCase {
       );
 }
 
-/// Optimal editorial explanation and complexity breakdown.
+/// Optimal editorial explanation, Big-O breakdown, and multi-language
+/// reference solutions (`python`, `cpp`).
 class ProblemEditorial {
   final String approach;
   final String timeComplexity;
   final String spaceComplexity;
-  final String solutionCode;
+  final Map<String, String> solutionCodes; // keys: 'python', 'cpp'
 
   const ProblemEditorial({
     required this.approach,
     required this.timeComplexity,
     required this.spaceComplexity,
-    required this.solutionCode,
+    required this.solutionCodes,
   });
+
+  /// Backward-compatible getter returning the Python reference solution.
+  String get solutionCode =>
+      solutionCodes['python'] ??
+      (solutionCodes.isNotEmpty ? solutionCodes.values.first : '');
+
+  /// Returns the editorial solution for the requested language (`python`, `cpp`).
+  String solutionFor(String language) =>
+      solutionCodes[language] ?? solutionCode;
 
   Map<String, dynamic> toMap() => {
         'approach': approach,
         'timeComplexity': timeComplexity,
         'spaceComplexity': spaceComplexity,
         'solutionCode': solutionCode,
+        'solutionCodes': solutionCodes,
       };
 
-  factory ProblemEditorial.fromMap(Map<String, dynamic> map) => ProblemEditorial(
-        approach: (map['approach'] as String?) ?? '',
-        timeComplexity: (map['timeComplexity'] as String?) ?? '',
-        spaceComplexity: (map['spaceComplexity'] as String?) ?? '',
-        solutionCode: (map['solutionCode'] as String?) ?? '',
-      );
+  factory ProblemEditorial.fromMap(
+    Map<String, dynamic> map, {
+    ProblemEditorial? fallback,
+  }) {
+    final Map<String, String> parsedSolutions = {};
+    final rawSolutions = map['solutionCodes'];
+    if (rawSolutions is Map) {
+      rawSolutions.forEach((key, value) {
+        final k = key.toString().toLowerCase();
+        if ((k == 'python' || k == 'cpp') &&
+            value != null &&
+            value.toString().trim().isNotEmpty) {
+          parsedSolutions[k] = value.toString();
+        }
+      });
+    }
+
+    final legacyPython = (map['solutionCode'] as String?) ?? '';
+    if (legacyPython.trim().isNotEmpty &&
+        !parsedSolutions.containsKey('python')) {
+      parsedSolutions['python'] = legacyPython;
+    }
+
+    if (fallback != null) {
+      for (final entry in fallback.solutionCodes.entries) {
+        parsedSolutions.putIfAbsent(entry.key, () => entry.value);
+      }
+    }
+
+    return ProblemEditorial(
+      approach: (map['approach'] as String?) ?? fallback?.approach ?? '',
+      timeComplexity:
+          (map['timeComplexity'] as String?) ?? fallback?.timeComplexity ?? '',
+      spaceComplexity:
+          (map['spaceComplexity'] as String?) ?? fallback?.spaceComplexity ?? '',
+      solutionCodes: parsedSolutions,
+    );
+  }
 }
 
 /// Complete NeetCode-style coding problem stored in `problems/{problemId}`.
@@ -131,9 +174,9 @@ class CodingProblem {
   final List<ProblemExample> examples;
   final List<String> constraints;
   final List<String> hints;
-  final Map<String, String> starterCode; // keys: 'dart', 'python', 'cpp'
+  final Map<String, String> starterCode; // keys: 'python', 'cpp'
   final List<TestCase> testCases;
-  final List<String> validationTokens; // used for local dry-run verification
+  final List<String> validationTokens;
   final ProblemEditorial editorial;
 
   const CodingProblem({
@@ -173,14 +216,34 @@ class CodingProblem {
         'editorial': editorial.toMap(),
       };
 
+  /// Reconstructs a CodingProblem from Firestore, restricting languages to
+  /// `python` and `cpp` and filling any missing defaults from local data.
   factory CodingProblem.fromMap(String docId, Map<String, dynamic> map) {
+    final resolvedId = (map['id'] as String?) ?? docId;
+    final fallback = DefaultProblemsRepository.findDefaultById(resolvedId);
     final rawExamples = (map['examples'] as List<dynamic>?) ?? [];
     final rawTests = (map['testCases'] as List<dynamic>?) ?? [];
     final rawStarter = (map['starterCode'] as Map?) ?? {};
     final rawEditorial = (map['editorial'] as Map?) ?? {};
 
+    final Map<String, String> parsedStarter = {};
+    rawStarter.forEach((k, v) {
+      final key = k.toString().toLowerCase();
+      if ((key == 'python' || key == 'cpp') &&
+          v != null &&
+          v.toString().trim().isNotEmpty) {
+        parsedStarter[key] = v.toString();
+      }
+    });
+
+    if (fallback != null) {
+      for (final entry in fallback.starterCode.entries) {
+        parsedStarter.putIfAbsent(entry.key, () => entry.value);
+      }
+    }
+
     return CodingProblem(
-      id: (map['id'] as String?) ?? docId,
+      id: resolvedId,
       order: (map['order'] as num?)?.toInt() ?? 99,
       topicId: (map['topicId'] as String?) ?? 'arrays',
       topicTitle: (map['topicTitle'] as String?) ?? 'Arrays',
@@ -193,9 +256,7 @@ class CodingProblem {
           .toList(),
       constraints: List<String>.from(map['constraints'] ?? const []),
       hints: List<String>.from(map['hints'] ?? const []),
-      starterCode: rawStarter.map(
-        (k, v) => MapEntry(k.toString(), v.toString()),
-      ),
+      starterCode: parsedStarter,
       testCases: rawTests
           .whereType()
           .map((m) => TestCase.fromMap(Map<String, dynamic>.from(m)))
@@ -203,6 +264,7 @@ class CodingProblem {
       validationTokens: List<String>.from(map['validationTokens'] ?? const []),
       editorial: ProblemEditorial.fromMap(
         Map<String, dynamic>.from(rawEditorial),
+        fallback: fallback?.editorial,
       ),
     );
   }
@@ -236,10 +298,15 @@ class ProblemSubmission {
       };
 
   factory ProblemSubmission.fromMap(String docId, Map<String, dynamic> map) {
+    final rawLang = ((map['language'] as String?) ?? 'python').toLowerCase();
+    final safeLang = (rawLang == 'python' || rawLang == 'cpp')
+        ? rawLang
+        : 'python';
+
     return ProblemSubmission(
       problemId: (map['problemId'] as String?) ?? docId,
       status: SubmissionStatus.fromString(map['status'] as String?),
-      language: (map['language'] as String?) ?? 'python',
+      language: safeLang,
       lastCode: (map['lastCode'] as String?) ?? '',
       runtimeMs: (map['runtimeMs'] as num?)?.toInt() ?? 0,
       attemptsCount: (map['attemptsCount'] as num?)?.toInt() ?? 0,
@@ -264,7 +331,7 @@ class TestCaseResult {
 
 /// Aggregate verdict returned by CodeRunnerRepository after Run or Submit.
 class ExecutionResult {
-  final String verdict; // 'Accepted', 'Wrong Answer', 'Runtime Error', etc.
+  final String verdict;
   final bool isAccepted;
   final bool isLocalDryRun;
   final int runtimeMs;
@@ -283,9 +350,16 @@ class ExecutionResult {
   int get passedCount => caseResults.where((r) => r.passed).length;
 }
 
-/// Curated NeetCode-style problem bank (1 foundational problem per DSA topic)
-/// used for offline fallback and one-time Firestore seeding (`problems/{id}`).
+/// Curated NeetCode-style problem bank (Python & C++) used for offline
+/// fallback and one-time Firestore seeding (`problems/{id}`).
 class DefaultProblemsRepository {
+  static CodingProblem? findDefaultById(String id) {
+    for (final problem in defaultProblems) {
+      if (problem.id == id) return problem;
+    }
+    return null;
+  }
+
   static const List<CodingProblem> defaultProblems = [
     CodingProblem(
       id: 'two_sum',
@@ -322,11 +396,6 @@ class DefaultProblemsRepository {
     # Write your O(n) solution using a dictionary
     pass
 ''',
-        'dart': '''List<int> twoSum(List<int> nums, int target) {
-  // Write your O(n) solution using a Map<int, int>
-  return [];
-}
-''',
         'cpp': '''#include <vector>
 #include <unordered_map>
 using namespace std;
@@ -348,7 +417,8 @@ vector<int> twoSum(vector<int>& nums, int target) {
             'Iterate once through `nums`, maintaining a hash map `seen[value] = index`. For every `num`, compute `diff = target - num`. If `diff` is already in `seen`, return `[seen[diff], i]`; otherwise store `seen[num] = i`.',
         timeComplexity: 'O(n)',
         spaceComplexity: 'O(n)',
-        solutionCode: '''def two_sum(nums, target):
+        solutionCodes: {
+          'python': '''def two_sum(nums, target):
     seen = {}
     for i, num in enumerate(nums):
         diff = target - num
@@ -356,6 +426,22 @@ vector<int> twoSum(vector<int>& nums, int target) {
             return [seen[diff], i]
         seen[num] = i
     return []''',
+          'cpp': '''#include <vector>
+#include <unordered_map>
+using namespace std;
+
+vector<int> twoSum(vector<int>& nums, int target) {
+    unordered_map<int, int> seen;
+    for (int i = 0; i < (int)nums.size(); i++) {
+        int diff = target - nums[i];
+        if (seen.count(diff)) {
+            return {seen[diff], i};
+        }
+        seen[nums[i]] = i;
+    }
+    return {};
+}''',
+        },
       ),
     ),
     CodingProblem(
@@ -388,13 +474,6 @@ vector<int> twoSum(vector<int>& nums, int target) {
     # Flip pointers iteratively
     return prev
 ''',
-        'dart': '''Node? reverseList(Node? head) {
-  Node? prev;
-  Node? curr = head;
-  // Flip pointers iteratively
-  return prev;
-}
-''',
         'cpp': '''ListNode* reverseList(ListNode* head) {
     ListNode* prev = nullptr;
     ListNode* curr = head;
@@ -414,7 +493,8 @@ vector<int> twoSum(vector<int>& nums, int target) {
             'Walk the list with `prev = null` and `curr = head`. On each step, cache `nxt = curr.next`, set `curr.next = prev`, advance `prev = curr`, and advance `curr = nxt`. Return `prev`.',
         timeComplexity: 'O(n)',
         spaceComplexity: 'O(1)',
-        solutionCode: '''def reverse_list(head):
+        solutionCodes: {
+          'python': '''def reverse_list(head):
     prev, curr = None, head
     while curr:
         nxt = curr.next
@@ -422,6 +502,18 @@ vector<int> twoSum(vector<int>& nums, int target) {
         prev = curr
         curr = nxt
     return prev''',
+          'cpp': '''ListNode* reverseList(ListNode* head) {
+    ListNode* prev = nullptr;
+    ListNode* curr = head;
+    while (curr != nullptr) {
+        ListNode* nxt = curr->next;
+        curr->next = prev;
+        prev = curr;
+        curr = nxt;
+    }
+    return prev;
+}''',
+        },
       ),
     ),
     CodingProblem(
@@ -459,12 +551,6 @@ vector<int> twoSum(vector<int>& nums, int target) {
     # Validate brackets using LIFO stack
     return False
 ''',
-        'dart': '''bool isValid(String s) {
-  final stack = <String>[];
-  // Validate brackets using LIFO stack
-  return false;
-}
-''',
         'cpp': '''#include <stack>
 #include <string>
 using namespace std;
@@ -484,10 +570,11 @@ bool isValid(string s) {
       validationTokens: ['stack', 'for', 'return'],
       editorial: ProblemEditorial(
         approach:
-            'Map each closing bracket to its opening pair. Push opening brackets onto a stack. For closing brackets, verify the stack is non-empty and its popped top matches the pair. At the end, return `stack.isEmpty`.',
+            'Map each closing bracket to its opening pair. Push opening brackets onto a stack. For closing brackets, verify the stack is non-empty and its popped top matches the pair. At the end, return whether the stack is empty.',
         timeComplexity: 'O(n)',
         spaceComplexity: 'O(n)',
-        solutionCode: '''def is_valid(s: str) -> bool:
+        solutionCodes: {
+          'python': '''def is_valid(s: str) -> bool:
     stack = []
     pairs = {')': '(', ']': '[', '}': '{'}
     for ch in s:
@@ -497,6 +584,31 @@ bool isValid(string s) {
         else:
             stack.append(ch)
     return not stack''',
+          'cpp': '''#include <stack>
+#include <string>
+#include <unordered_map>
+using namespace std;
+
+bool isValid(string s) {
+    stack<char> st;
+    unordered_map<char, char> pairs = {
+        {')', '('},
+        {']', '['},
+        {'}', '{'}
+    };
+    for (char ch : s) {
+        if (pairs.count(ch)) {
+            if (st.empty() || st.top() != pairs[ch]) {
+                return false;
+            }
+            st.pop();
+        } else {
+            st.push(ch);
+        }
+    }
+    return st.empty();
+}''',
+        },
       ),
     ),
     CodingProblem(
@@ -527,11 +639,6 @@ bool isValid(string s) {
     # Base case + recursive DFS
     return 0
 ''',
-        'dart': '''int maxDepth(TreeNode? root) {
-  // Base case + recursive DFS
-  return 0;
-}
-''',
         'cpp': '''int maxDepth(TreeNode* root) {
     // Base case + recursive DFS
     return 0;
@@ -549,10 +656,16 @@ bool isValid(string s) {
             'Use recursive DFS: if `root == null` return `0`; otherwise return `1 + max(maxDepth(root.left), maxDepth(root.right))`.',
         timeComplexity: 'O(n)',
         spaceComplexity: 'O(h) recursion stack',
-        solutionCode: '''def max_depth(root) -> int:
+        solutionCodes: {
+          'python': '''def max_depth(root) -> int:
     if not root:
         return 0
     return 1 + max(max_depth(root.left), max_depth(root.right))''',
+          'cpp': '''int maxDepth(TreeNode* root) {
+    if (!root) return 0;
+    return 1 + max(maxDepth(root->left), maxDepth(root->right));
+}''',
+        },
       ),
     ),
     CodingProblem(
@@ -584,11 +697,6 @@ bool isValid(string s) {
     low, mid, high = 0, 0, len(nums) - 1
     # Partition 0s, 1s, and 2s in-place
 ''',
-        'dart': '''void sortColors(List<int> nums) {
-  int low = 0, mid = 0, high = nums.length - 1;
-  // Partition 0s, 1s, and 2s in-place
-}
-''',
         'cpp': '''#include <vector>
 using namespace std;
 
@@ -609,7 +717,8 @@ void sortColors(vector<int>& nums) {
             'Apply Dijkstra’s Dutch National Flag 3-way partition: move 0s to `low++`, leave 1s in place (`mid++`), and swap 2s to `high--`.',
         timeComplexity: 'O(n)',
         spaceComplexity: 'O(1)',
-        solutionCode: '''def sort_colors(nums):
+        solutionCodes: {
+          'python': '''def sort_colors(nums):
     low, mid, high = 0, 0, len(nums) - 1
     while mid <= high:
         if nums[mid] == 0:
@@ -621,6 +730,26 @@ void sortColors(vector<int>& nums) {
         else:
             nums[mid], nums[high] = nums[high], nums[mid]
             high -= 1''',
+          'cpp': '''#include <vector>
+#include <algorithm>
+using namespace std;
+
+void sortColors(vector<int>& nums) {
+    int low = 0, mid = 0, high = (int)nums.size() - 1;
+    while (mid <= high) {
+        if (nums[mid] == 0) {
+            swap(nums[low], nums[mid]);
+            low++;
+            mid++;
+        } else if (nums[mid] == 1) {
+            mid++;
+        } else {
+            swap(nums[mid], nums[high]);
+            high--;
+        }
+    }
+}''',
+        },
       ),
     ),
     CodingProblem(
@@ -658,12 +787,6 @@ void sortColors(vector<int>& nums) {
     # Halve the search range each step
     return -1
 ''',
-        'dart': '''int search(List<int> nums, int target) {
-  int low = 0, high = nums.length - 1;
-  // Halve the search range each step
-  return -1;
-}
-''',
         'cpp': '''#include <vector>
 using namespace std;
 
@@ -685,7 +808,8 @@ int search(vector<int>& nums, int target) {
             'While `low <= high`, check `mid = low + (high - low) // 2`. If `nums[mid] == target` return `mid`; if smaller move `low = mid + 1`; else move `high = mid - 1`.',
         timeComplexity: 'O(log n)',
         spaceComplexity: 'O(1)',
-        solutionCode: '''def search(nums, target: int) -> int:
+        solutionCodes: {
+          'python': '''def search(nums, target: int) -> int:
     low, high = 0, len(nums) - 1
     while low <= high:
         mid = low + (high - low) // 2
@@ -696,6 +820,24 @@ int search(vector<int>& nums, int target) {
         else:
             high = mid - 1
     return -1''',
+          'cpp': '''#include <vector>
+using namespace std;
+
+int search(vector<int>& nums, int target) {
+    int low = 0, high = (int)nums.size() - 1;
+    while (low <= high) {
+        int mid = low + (high - low) / 2;
+        if (nums[mid] == target) {
+            return mid;
+        } else if (nums[mid] < target) {
+            low = mid + 1;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return -1;
+}''',
+        },
       ),
     ),
     CodingProblem(
@@ -727,11 +869,6 @@ int search(vector<int>& nums, int target) {
     # Traverse the 2D grid with DFS or BFS
     return 0
 ''',
-        'dart': '''int numIslands(List<List<String>> grid) {
-  // Traverse the 2D grid with DFS or BFS
-  return 0;
-}
-''',
         'cpp': '''#include <vector>
 using namespace std;
 
@@ -752,7 +889,8 @@ int numIslands(vector<vector<char>>& grid) {
             'Scan every cell `(r, c)`. When `grid[r][c] == "1"`, increment `count` and launch a DFS/BFS flood-fill that marks all connected `"1"` cells as `"0"` so they are never counted twice.',
         timeComplexity: 'O(m × n)',
         spaceComplexity: 'O(m × n)',
-        solutionCode: '''def num_islands(grid) -> int:
+        solutionCodes: {
+          'python': '''def num_islands(grid) -> int:
     rows, cols = len(grid), len(grid[0])
     count = 0
 
@@ -768,6 +906,38 @@ int numIslands(vector<vector<char>>& grid) {
                 count += 1
                 dfs(r, c)
     return count''',
+          'cpp': '''#include <vector>
+using namespace std;
+
+void dfsMark(vector<vector<char>>& grid, int r, int c) {
+    int rows = (int)grid.size();
+    int cols = (int)grid[0].size();
+    if (r < 0 || c < 0 || r >= rows || c >= cols || grid[r][c] != '1') {
+        return;
+    }
+    grid[r][c] = '0';
+    dfsMark(grid, r + 1, c);
+    dfsMark(grid, r - 1, c);
+    dfsMark(grid, r, c + 1);
+    dfsMark(grid, r, c - 1);
+}
+
+int numIslands(vector<vector<char>>& grid) {
+    int rows = (int)grid.size();
+    int cols = (int)grid[0].size();
+    int count = 0;
+
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            if (grid[r][c] == '1') {
+                count++;
+                dfsMark(grid, r, c);
+            }
+        }
+    }
+    return count;
+}''',
+        },
       ),
     ),
     CodingProblem(
@@ -803,11 +973,6 @@ int numIslands(vector<vector<char>>& grid) {
     # Bottom-up DP recurrence: dp[i] = dp[i-1] + dp[i-2]
     return 0
 ''',
-        'dart': '''int climbStairs(int n) {
-  // Bottom-up DP recurrence: dp[i] = dp[i-1] + dp[i-2]
-  return 0;
-}
-''',
         'cpp': '''int climbStairs(int n) {
     // Bottom-up DP recurrence: dp[i] = dp[i-1] + dp[i-2]
     return 0;
@@ -822,16 +987,28 @@ int numIslands(vector<vector<char>>& grid) {
       validationTokens: ['for', 'return'],
       editorial: ProblemEditorial(
         approach:
-            'The number of ways to reach step `n` equals the sum of ways to reach `n - 1` and `n - 2`—the Fibonacci recurrence shifted by 1. Track only the last two values (`prev1`, `prev2`) in O(1) space.',
+            'The number of ways to reach step `n` equals the sum of ways to reach `n - 1` and `n - 2`—the Fibonacci recurrence shifted by 1. Track only the last two values (`a`, `b`) in O(1) space.',
         timeComplexity: 'O(n)',
         spaceComplexity: 'O(1)',
-        solutionCode: '''def climb_stairs(n: int) -> int:
+        solutionCodes: {
+          'python': '''def climb_stairs(n: int) -> int:
     if n <= 2:
         return n
     a, b = 1, 2
     for _ in range(3, n + 1):
         a, b = b, a + b
     return b''',
+          'cpp': '''int climbStairs(int n) {
+    if (n <= 2) return n;
+    int a = 1, b = 2;
+    for (int i = 3; i <= n; i++) {
+        int next = a + b;
+        a = b;
+        b = next;
+    }
+    return b;
+}''',
+        },
       ),
     ),
   ];

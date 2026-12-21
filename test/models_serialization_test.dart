@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('TopicLesson & TopicLessonsRepository', () {
-    test('contains 8 ordered topics with unique IDs and 3 languages each', () {
+    test('contains 8 ordered topics with unique IDs and Python/C++ only', () {
       const lessons = TopicLessonsRepository.defaultLessons;
       expect(lessons.length, 8);
       expect(lessons.first.id, 'arrays');
@@ -16,10 +16,9 @@ void main() {
 
       for (final lesson in lessons) {
         expect(lesson.codeSnippets.containsKey('python'), isTrue);
-        expect(lesson.codeSnippets.containsKey('dart'), isTrue);
         expect(lesson.codeSnippets.containsKey('cpp'), isTrue);
+        expect(lesson.codeSnippets.containsKey('dart'), isFalse);
         expect(lesson.snippetFor('python').trim(), isNotEmpty);
-        expect(lesson.snippetFor('dart').trim(), isNotEmpty);
         expect(lesson.snippetFor('cpp').trim(), isNotEmpty);
       }
     });
@@ -38,18 +37,18 @@ void main() {
       expect(restored.codeSnippets['cpp'], original.codeSnippets['cpp']);
     });
 
-    test('fromMap merges Python and C++ defaults for legacy Dart-only docs', () {
+    test('fromMap strips legacy Dart snippets and restores Python/C++', () {
       final legacyMap = <String, dynamic>{
         'id': 'arrays',
         'order': 1,
         'title': 'Arrays',
         'category': 'Data Structures',
-        'codeSnippet': 'void main() {}',
+        'codeSnippets': {'dart': 'void main() {}'},
       };
 
       final restored = TopicLesson.fromMap('arrays', legacyMap);
 
-      expect(restored.codeSnippets['dart'], 'void main() {}');
+      expect(restored.codeSnippets.containsKey('dart'), isFalse);
       expect(restored.codeSnippets.containsKey('python'), isTrue);
       expect(restored.codeSnippets.containsKey('cpp'), isTrue);
     });
@@ -85,7 +84,7 @@ void main() {
   });
 
   group('CodingProblem & ProblemSubmission', () {
-    test('contains 8 problems with starter templates and visible tests', () {
+    test('contains 8 problems with Python/C++ starter and editorial code', () {
       const problems = DefaultProblemsRepository.defaultProblems;
       expect(problems.length, 8);
 
@@ -94,14 +93,16 @@ void main() {
 
       for (final p in problems) {
         expect(p.starterCode.containsKey('python'), isTrue);
-        expect(p.starterCode.containsKey('dart'), isTrue);
         expect(p.starterCode.containsKey('cpp'), isTrue);
+        expect(p.starterCode.containsKey('dart'), isFalse);
+        expect(p.editorial.solutionCodes.containsKey('python'), isTrue);
+        expect(p.editorial.solutionCodes.containsKey('cpp'), isTrue);
+        expect(p.editorial.solutionCodes.containsKey('dart'), isFalse);
         expect(p.visibleTestCases, isNotEmpty);
-        expect(p.editorial.solutionCode.trim(), isNotEmpty);
       }
     });
 
-    test('CodingProblem and ProblemSubmission round-trip cleanly', () {
+    test('CodingProblem and ProblemSubmission normalize legacy Dart records', () {
       final original = DefaultProblemsRepository.defaultProblems.first;
       final restored = CodingProblem.fromMap(original.id, original.toMap());
 
@@ -109,23 +110,21 @@ void main() {
       expect(restored.title, original.title);
       expect(restored.difficulty, original.difficulty);
       expect(restored.testCases.length, original.testCases.length);
-      expect(restored.editorial.timeComplexity, original.editorial.timeComplexity);
+      expect(restored.editorial.solutionFor('cpp'), isNotEmpty);
 
-      const submission = ProblemSubmission(
-        problemId: 'two_sum',
-        status: SubmissionStatus.solved,
-        language: 'python',
-        lastCode: 'def two_sum(nums, target): return [0, 1]',
-        runtimeMs: 42,
-        attemptsCount: 2,
-      );
-      final restoredSub =
-          ProblemSubmission.fromMap('two_sum', submission.toMap());
+      final legacySubmission = ProblemSubmission.fromMap('two_sum', {
+        'problemId': 'two_sum',
+        'status': 'solved',
+        'language': 'dart',
+        'lastCode': 'List<int> twoSum(...) {}',
+        'runtimeMs': 42,
+        'attemptsCount': 2,
+      });
 
-      expect(restoredSub.status, SubmissionStatus.solved);
-      expect(restoredSub.language, 'python');
-      expect(restoredSub.runtimeMs, 42);
-      expect(restoredSub.attemptsCount, 2);
+      expect(legacySubmission.status, SubmissionStatus.solved);
+      expect(legacySubmission.language, 'python');
+      expect(legacySubmission.runtimeMs, 42);
+      expect(legacySubmission.attemptsCount, 2);
     });
   });
 }
