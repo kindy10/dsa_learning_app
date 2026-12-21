@@ -464,7 +464,7 @@ class _AlgoVisualizerScreenState extends State<AlgoVisualizerScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppTheme.softPurple.withOpacity(0.6),
+                  color: AppTheme.softPurple.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(

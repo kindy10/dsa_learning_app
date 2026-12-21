@@ -3,10 +3,11 @@ import '../core/theme/app_theme.dart';
 import '../models/coding_problem.dart';
 import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
+import '../widgets/offline_banner.dart';
 import 'problem_workspace_screen.dart';
 
 /// ProblemListScreen lists curated DSA coding challenges with per-problem
-/// Solved/Attempted badges and Difficulty filters.
+/// Solved/Attempted badges, Difficulty filters, and offline fallback feedback.
 class ProblemListScreen extends StatefulWidget {
   final ProgressProvider progressProvider;
   final CurriculumProvider curriculumProvider;
@@ -99,6 +100,11 @@ class _ProblemListScreenState extends State<ProblemListScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.curriculumProvider.isOfflineFallback) ...[
+                const OfflineBanner(),
+                const SizedBox(height: 12),
+              ],
+
               // Solved progress summary card
               Container(
                 width: double.infinity,
@@ -205,6 +211,7 @@ class _ProblemListScreenState extends State<ProblemListScreen> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Card(
                       margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
                         onTap: () {

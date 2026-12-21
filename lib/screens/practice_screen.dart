@@ -3,11 +3,12 @@ import '../core/theme/app_theme.dart';
 import '../models/quiz_question.dart';
 import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
+import '../widgets/offline_banner.dart';
 import 'problem_list_screen.dart';
 
 /// PracticeScreen provides a unified Practice hub with a Quizzes / Coding
 /// mode switcher, Difficulty (Easy/Medium/Hard) & Topic filters, code-tracing
-/// snippets, and Firestore progress syncing.
+/// snippets, offline fallback feedback, and Firestore progress syncing.
 class PracticeScreen extends StatefulWidget {
   final ProgressProvider progressProvider;
   final CurriculumProvider curriculumProvider;
@@ -150,7 +151,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
   Widget build(BuildContext context) {
     final bool isPushedRoute = widget.initialTopicId != null;
 
-    // When on the main Practice tab and Coding mode is active, render ProblemListScreen
     if (!isPushedRoute && _showCodingTab) {
       return Column(
         children: [
@@ -221,6 +221,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   ),
                 ],
               ),
+
+              if (widget.curriculumProvider.isOfflineFallback) ...[
+                const SizedBox(height: 10),
+                const OfflineBanner(),
+              ],
 
               const SizedBox(height: 14),
 

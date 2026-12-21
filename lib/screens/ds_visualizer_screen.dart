@@ -296,7 +296,7 @@ class _DsVisualizerScreenState extends State<DsVisualizerScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.softPurple.withOpacity(0.6),
+                  color: AppTheme.softPurple.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Row(
@@ -366,7 +366,7 @@ class _DsVisualizerScreenState extends State<DsVisualizerScreen> {
             boxShadow: isHighlighted
                 ? [
                     BoxShadow(
-                      color: AppTheme.primaryPurple.withOpacity(0.3),
+                      color: AppTheme.primaryPurple.withValues(alpha: 0.3),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     )

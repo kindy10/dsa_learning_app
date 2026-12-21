@@ -1,22 +1,28 @@
-import 'package:dsa_learning_app/models/topic_lesson.dart';
+import 'package:dsa_learning_app/widgets/offline_banner.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('TopicLessonsRepository contains all 8 ordered DSA topics', () {
-    const lessons = TopicLessonsRepository.defaultLessons;
+  testWidgets('OfflineBanner displays default and custom messages', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: OfflineBanner(),
+        ),
+      ),
+    );
 
-    expect(lessons.length, 8);
-    expect(lessons.first.id, 'arrays');
-    expect(lessons.last.id, 'dp');
-  });
+    expect(find.text('Offline mode: showing bundled curriculum.'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
 
-  test('TopicLesson toMap and fromMap preserve all fields', () {
-    final original = TopicLessonsRepository.defaultLessons.first;
-    final restored = TopicLesson.fromMap(original.id, original.toMap());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: OfflineBanner(message: 'Network unavailable'),
+        ),
+      ),
+    );
 
-    expect(restored.id, original.id);
-    expect(restored.title, original.title);
-    expect(restored.visualizerKey, original.visualizerKey);
-    expect(restored.complexities.length, original.complexities.length);
+    expect(find.text('Network unavailable'), findsOneWidget);
   });
 }

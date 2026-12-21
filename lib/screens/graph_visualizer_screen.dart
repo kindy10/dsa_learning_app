@@ -487,7 +487,7 @@ class _GraphVisualizerScreenState extends State<GraphVisualizerScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppTheme.softPurple.withOpacity(0.6),
+                  color: AppTheme.softPurple.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Row(
@@ -595,7 +595,7 @@ class _GraphEdgePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     final activePaint = Paint()
-      ..color = AppTheme.primaryPurple.withOpacity(0.45)
+      ..color = AppTheme.primaryPurple.withValues(alpha: 0.45)
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round;
 
