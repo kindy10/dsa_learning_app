@@ -347,7 +347,7 @@ class _DpVisualizerScreenState extends State<DpVisualizerScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppTheme.softPurple.withOpacity(0.6),
+                  color: AppTheme.softPurple.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Row(
@@ -422,9 +422,9 @@ class _DpVisualizerScreenState extends State<DpVisualizerScreen> {
       textColor = Colors.amber.shade900;
       borderColor = Colors.amber.shade700;
     } else if (value != null) {
-      bgColor = AppTheme.softPurple.withOpacity(0.5);
+      bgColor = AppTheme.softPurple.withValues(alpha: 0.5);
       textColor = AppTheme.textDark;
-      borderColor = AppTheme.primaryPurple.withOpacity(0.5);
+      borderColor = AppTheme.primaryPurple.withValues(alpha: 0.5);
     }
 
     return Column(

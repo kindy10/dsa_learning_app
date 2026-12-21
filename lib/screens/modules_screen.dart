@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/roadmap_progress.dart';
-import '../models/topic_lesson.dart';
 import '../providers/curriculum_provider.dart';
 import '../providers/progress_provider.dart';
+import '../widgets/offline_banner.dart';
 import 'algo_visualizer_screen.dart';
 import 'arrays_visualizer_screen.dart';
 import 'dp_visualizer_screen.dart';
@@ -112,7 +112,6 @@ class ModulesScreen extends StatelessWidget {
             ),
           );
       } else {
-        // Fallback dialog if no ScaffoldMessenger is found in the tree
         showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -207,36 +206,7 @@ class ModulesScreen extends StatelessWidget {
 
               if (curriculumProvider.isOfflineFallback) ...[
                 const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.amber.shade200),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.cloud_off_rounded,
-                        size: 16,
-                        color: Colors.amber.shade900,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Offline mode: showing bundled curriculum.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.amber.shade900,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const OfflineBanner(),
               ],
 
               const SizedBox(height: 18),
@@ -349,7 +319,8 @@ class ModulesScreen extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.primaryPurple.withValues(alpha: 0.1),
+                            color:
+                                AppTheme.primaryPurple.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(

@@ -426,7 +426,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.softPurple.withOpacity(0.6),
+                  color: AppTheme.softPurple.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
@@ -512,7 +512,7 @@ class _SearchingVisualizerScreenState extends State<SearchingVisualizerScreen> {
       textColor = Colors.white;
       borderColor = AppTheme.primaryPurple;
     } else if (inRange) {
-      bgColor = AppTheme.softPurple.withOpacity(0.5);
+      bgColor = AppTheme.softPurple.withValues(alpha: 0.5);
       borderColor = AppTheme.primaryPurple;
     } else {
       bgColor = Colors.grey.shade100;

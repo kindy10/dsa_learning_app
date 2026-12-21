@@ -417,7 +417,7 @@ class _TreesVisualizerScreenState extends State<TreesVisualizerScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppTheme.softPurple.withOpacity(0.6),
+                  color: AppTheme.softPurple.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Row(
@@ -478,7 +478,7 @@ class _TreeEdgePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = AppTheme.primaryPurple.withOpacity(0.35)
+      ..color = AppTheme.primaryPurple.withValues(alpha: 0.35)
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
 
