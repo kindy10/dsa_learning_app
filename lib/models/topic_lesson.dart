@@ -40,7 +40,7 @@ class TopicLesson {
   final List<String> cons;
   final List<String> realWorldUses;
   final String codeTitle;
-  final Map<String, String> codeSnippets; // keys: 'python', 'dart', 'cpp'
+  final Map<String, String> codeSnippets; // keys: 'python', 'cpp'
 
   const TopicLesson({
     required this.id,
@@ -61,12 +61,12 @@ class TopicLesson {
     required this.codeSnippets,
   });
 
-  /// Backward-compatible getter returning the Dart snippet (or first available).
+  /// Backward-compatible getter returning the Python snippet (or first available).
   String get codeSnippet =>
-      codeSnippets['dart'] ??
+      codeSnippets['python'] ??
       (codeSnippets.isNotEmpty ? codeSnippets.values.first : '');
 
-  /// Returns the code example for the requested language (`python`, `dart`, `cpp`).
+  /// Returns the code example for the requested language (`python`, `cpp`).
   String snippetFor(String language) =>
       codeSnippets[language] ?? codeSnippet;
 
@@ -92,8 +92,8 @@ class TopicLesson {
       };
 
   /// Reconstructs a TopicLesson safely from a Firestore document map.
-  /// Automatically merges missing language snippets from local defaults so
-  /// previously seeded Firestore docs immediately support Python, Dart, and C++.
+  /// Keeps only `python` and `cpp` snippets and merges missing defaults so
+  /// older Firestore documents update seamlessly.
   factory TopicLesson.fromMap(String docId, Map<String, dynamic> map) {
     final resolvedId = (map['id'] as String?) ?? docId;
     final rawComplexities = (map['complexities'] as List<dynamic>?) ?? [];
@@ -102,15 +102,13 @@ class TopicLesson {
     final rawSnippets = map['codeSnippets'];
     if (rawSnippets is Map) {
       rawSnippets.forEach((key, value) {
-        if (value != null && value.toString().trim().isNotEmpty) {
-          parsedSnippets[key.toString()] = value.toString();
+        final k = key.toString().toLowerCase();
+        if ((k == 'python' || k == 'cpp') &&
+            value != null &&
+            value.toString().trim().isNotEmpty) {
+          parsedSnippets[k] = value.toString();
         }
       });
-    }
-
-    final legacyDart = (map['codeSnippet'] as String?) ?? '';
-    if (legacyDart.trim().isNotEmpty && !parsedSnippets.containsKey('dart')) {
-      parsedSnippets['dart'] = legacyDart;
     }
 
     final fallback = TopicLessonsRepository.findDefaultById(resolvedId);
@@ -168,7 +166,7 @@ class TopicLessonsRepository {
       keyConcepts: [
         '0-based indexing: the first element is always at index 0.',
         'Contiguous memory: elements sit side-by-side in RAM, making arrays cache-friendly.',
-        'Static vs. Dynamic arrays: fixed-size arrays cannot grow, while dynamic arrays (Python list, Dart List, C++ vector) resize automatically.',
+        'Static vs. Dynamic arrays: fixed-size arrays cannot grow, while dynamic arrays (Python list, C++ vector) resize automatically.',
       ],
       complexities: [
         ComplexityRow(operation: 'Access by Index', average: 'O(1)', worst: 'O(1)'),
@@ -206,21 +204,6 @@ class TopicLessonsRepository {
     # O(n) Delete at index 2 (shifts left)
     nums.pop(2)
     return third, nums''',
-        'dart': '''void arrayDemo() {
-  final List<int> nums = [12, 45, 7, 23];
-
-  // O(1) Direct Access
-  int third = nums[2]; // 7
-
-  // Amortized O(1) Append
-  nums.add(56);
-
-  // O(n) Insert at index 1 (shifts right)
-  nums.insert(1, 99);
-
-  // O(n) Delete at index 2 (shifts left)
-  nums.removeAt(2);
-}''',
         'cpp': '''#include <vector>
 using namespace std;
 
@@ -285,16 +268,6 @@ void arrayDemo() {
 def insert_at_head(head, value):
     # O(1): point new node to old head
     return Node(value, head)''',
-        'dart': '''class Node<T> {
-  T value;
-  Node<T>? next;
-  Node(this.value, [this.next]);
-}
-
-Node<int> insertAtHead(Node<int>? head, int value) {
-  // O(1): point new node to old head
-  return Node(value, head);
-}''',
         'cpp': '''struct Node {
     int value;
     Node* next;
@@ -358,14 +331,6 @@ Node* insertAtHead(Node* head, int value) {
 
     def is_empty(self) -> bool:
         return len(self._items) == 0''',
-        'dart': '''class Stack<T> {
-  final List<T> _items = [];
-
-  void push(T item) => _items.add(item);        // O(1)
-  T pop() => _items.removeLast();               // O(1)
-  T get peek => _items.last;                    // O(1)
-  bool get isEmpty => _items.isEmpty;
-}''',
         'cpp': '''#include <vector>
 using namespace std;
 
@@ -412,7 +377,7 @@ public:
       ],
       realWorldUses: [
         'Database indexing (B-Trees / B+ Trees) and file systems.',
-        'DOM tree in web browsers and Flutter’s own Widget Tree.',
+        'DOM tree in web browsers and UI component trees.',
       ],
       codeTitle: 'BST Search & In-Order Traversal',
       codeSnippets: {
@@ -430,19 +395,6 @@ def search(root, target: int) -> bool:
     if target < root.val:
         return search(root.left, target)
     return search(root.right, target)''',
-        'dart': '''class TreeNode {
-  int val;
-  TreeNode? left, right;
-  TreeNode(this.val);
-}
-
-bool search(TreeNode? root, int target) {
-  if (root == null) return false;
-  if (root.val == target) return true;
-  return target < root.val
-      ? search(root.left, target)
-      : search(root.right, target);
-}''',
         'cpp': '''struct TreeNode {
     int val;
     TreeNode *left, *right;
@@ -503,20 +455,6 @@ bool search(TreeNode* root, int target) {
                 swapped = True
         if not swapped:
             break  # Already sorted!''',
-        'dart': '''void bubbleSort(List<int> arr) {
-  for (int i = 0; i < arr.length - 1; i++) {
-    bool swapped = false;
-    for (int j = 0; j < arr.length - i - 1; j++) {
-      if (arr[j] > arr[j + 1]) {
-        final temp = arr[j];
-        arr[j] = arr[j + 1];
-        arr[j + 1] = temp;
-        swapped = true;
-      }
-    }
-    if (!swapped) break; // Already sorted!
-  }
-}''',
         'cpp': '''#include <vector>
 #include <utility>
 using namespace std;
@@ -582,20 +520,6 @@ void bubbleSort(vector<int>& arr) {
         else:
             high = mid - 1
     return -1  # Not found''',
-        'dart': '''int binarySearch(List<int> arr, int target) {
-  int low = 0, high = arr.length - 1;
-
-  while (low <= high) {
-    int mid = low + (high - low) ~/ 2;
-    if (arr[mid] == target) return mid;
-    if (arr[mid] < target) {
-      low = mid + 1;
-    } else {
-      high = mid - 1;
-    }
-  }
-  return -1; // Not found
-}''',
         'cpp': '''#include <vector>
 using namespace std;
 
@@ -664,19 +588,6 @@ def bfs(graph: dict[str, list[str]], start: str) -> list[str]:
                 visited.add(neighbor)
                 queue.append(neighbor)
     return order''',
-        'dart': '''void bfs(Map<String, List<String>> graph, String start) {
-  final visited = <String>{start};
-  final queue = <String>[start];
-
-  while (queue.isNotEmpty) {
-    final node = queue.removeAt(0);
-    for (final neighbor in graph[node] ?? []) {
-      if (visited.add(neighbor)) {
-        queue.add(neighbor);
-      }
-    }
-  }
-}''',
         'cpp': '''#include <queue>
 #include <string>
 #include <unordered_map>
@@ -744,16 +655,6 @@ void bfs(unordered_map<string, vector<string>>& graph, const string& start) {
     for i in range(2, n + 1):
         dp[i] = dp[i - 1] + dp[i - 2]
     return dp[n]''',
-        'dart': '''int fibTabulation(int n) {
-  if (n <= 1) return n;
-  final dp = List<int>.filled(n + 1, 0);
-  dp[1] = 1;
-
-  for (int i = 2; i <= n; i++) {
-    dp[i] = dp[i - 1] + dp[i - 2];
-  }
-  return dp[n];
-}''',
         'cpp': '''#include <vector>
 using namespace std;
 

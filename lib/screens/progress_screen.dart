@@ -1,12 +1,13 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/progress_provider.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'cheat_sheet_screen.dart';
 
-/// ProgressScreen (Profile tab) displays live overall completion,
-/// study statistics, and topic-by-topic mastery from ProgressProvider.
+/// ProgressScreen serves as the student's Profile & Analytics tab with synced
+/// Dark Mode toggle, Daily Study Goal picker, Big-O Cheat Sheet shortcut,
+/// topic mastery breakdown, and Sign Out action.
 class ProgressScreen extends StatelessWidget {
-  /// Shared progress state passed down from MainShell.
   final ProgressProvider progressProvider;
 
   const ProgressScreen({
@@ -14,109 +15,348 @@ class ProgressScreen extends StatelessWidget {
     required this.progressProvider,
   });
 
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign Out'),
+        content: const Text(
+          'Your progress, drafts, bookmarks, and theme preference are saved to your account. Sign out now?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade600,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+    await FirebaseAuth.instance.signOut();
+    AppTheme.themeMode.value = ThemeMode.light;
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Rebuilds automatically whenever ProgressProvider notifies listeners
     return ListenableBuilder(
       listenable: progressProvider,
       builder: (context, _) {
+        final isDark = AppTheme.isDark(context);
+        final accent = AppTheme.accent(context);
+        final softAccent = AppTheme.softAccent(context);
+        final textPrimary = AppTheme.textPrimary(context);
+        final textSecondary = AppTheme.textSecondary(context);
+        final userEmail = FirebaseAuth.instance.currentUser?.email ?? '';
+        final overallPercent = (progressProvider.overallProgress * 100).round();
+        final bookmarkCount = progressProvider.bookmarkedTopicIds.length +
+            progressProvider.bookmarkedProblemIds.length;
+
         return SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Page Title & Logout Button
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'My Progress',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textDark,
-                    ),
+              Text(
+                'Profile & Progress',
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: textPrimary,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // 1. User Profile Header Card
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundColor: softAccent,
+                        child: Text(
+                          progressProvider.userName.isNotEmpty
+                              ? progressProvider.userName[0].toUpperCase()
+                              : 'L',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              progressProvider.userName,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: textPrimary,
+                              ),
+                            ),
+                            if (userEmail.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                userEmail,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: softAccent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '$overallPercent%',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Log Out',
-                    icon: const Icon(
-                      Icons.logout_rounded,
-                      color: AppTheme.primaryPurple,
-                    ),
-                    onPressed: () async {
-                      // Signing out triggers the StreamBuilder in main.dart
-                      // and automatically returns the user to AuthScreen
-                      await FirebaseAuth.instance.signOut();
-                    },
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // 2. Learning Stats Summary Grid
+              GridView.count(
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 2.15,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  _buildMetricTile(
+                    context,
+                    'Current Streak',
+                    '${progressProvider.currentStreak}d (Best ${progressProvider.longestStreak}d)',
+                    Icons.local_fire_department_rounded,
+                    isDark
+                        ? Colors.orange.shade300
+                        : Colors.deepOrange.shade600,
+                  ),
+                  _buildMetricTile(
+                    context,
+                    'Best Quiz Score',
+                    '${progressProvider.bestQuizScorePercent}%',
+                    Icons.emoji_events_outlined,
+                    accent,
+                  ),
+                  _buildMetricTile(
+                    context,
+                    'Problems Solved',
+                    '${progressProvider.solvedProblemsCount}',
+                    Icons.code_rounded,
+                    isDark ? Colors.green.shade300 : Colors.green.shade700,
+                  ),
+                  _buildMetricTile(
+                    context,
+                    'Study Time',
+                    progressProvider.formattedLearningTime,
+                    Icons.timer_outlined,
+                    isDark ? Colors.teal.shade300 : Colors.teal.shade700,
                   ),
                 ],
+              ),
+
+              const SizedBox(height: 20),
+
+              // 3. Study Preferences & Tools
+              Text(
+                'Study Preferences',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    SwitchListTile.adaptive(
+                      secondary: Icon(
+                        progressProvider.isDarkMode
+                            ? Icons.dark_mode_rounded
+                            : Icons.light_mode_outlined,
+                        color: accent,
+                      ),
+                      title: Text(
+                        'Dark Mode',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Synced to your account across devices',
+                        style: TextStyle(fontSize: 12, color: textSecondary),
+                      ),
+                      value: progressProvider.isDarkMode,
+                      activeTrackColor: AppTheme.primaryPurple,
+                      onChanged: progressProvider.toggleDarkMode,
+                    ),
+                    Divider(height: 1, color: AppTheme.borderColor(context)),
+                    ListTile(
+                      leading: Icon(Icons.flag_outlined, color: accent),
+                      title: Text(
+                        'Daily Study Goal',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${progressProvider.todayActivityCount}/${progressProvider.dailyGoal} today • $bookmarkCount bookmarked',
+                        style: TextStyle(fontSize: 12, color: textSecondary),
+                      ),
+                      trailing: DropdownButtonHideUnderline(
+                        child: DropdownButton<int>(
+                          value: progressProvider.dailyGoal,
+                          dropdownColor: AppTheme.cardColor(context),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                          ),
+                          items: const [1, 2, 3, 5, 8]
+                              .map(
+                                (g) => DropdownMenuItem(
+                                  value: g,
+                                  child: Text('$g / day'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) progressProvider.setDailyGoal(val);
+                          },
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, color: AppTheme.borderColor(context)),
+                    ListTile(
+                      leading: Icon(Icons.table_chart_outlined, color: accent),
+                      title: Text(
+                        'Big-O & Pattern Cheat Sheet',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Complexity matrix & Python / C++ interview cues',
+                        style: TextStyle(fontSize: 12, color: textSecondary),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: textSecondary,
+                      ),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const CheatSheetScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // 4. Mastery Breakdown
+              Text(
+                'Topic Mastery',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildProgressSection(
+                        context,
+                        'Data Structures',
+                        progressProvider.dataStructuresProgress,
+                        accent,
+                      ),
+                      const SizedBox(height: 14),
+                      _buildProgressSection(
+                        context,
+                        'Algorithms',
+                        progressProvider.algorithmsProgress,
+                        isDark ? Colors.teal.shade300 : Colors.teal.shade700,
+                      ),
+                    ],
+                  ),
+                ),
               ),
 
               const SizedBox(height: 22),
 
-              // 2. Live Overall Progress Card (Circular Ring)
-              _buildOverallProgressCard(),
-
-              const SizedBox(height: 20),
-
-              // 3. Live Statistics Cards Row (Lessons, Quizzes, Total Time)
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      icon: Icons.menu_book_rounded,
-                      value: '${progressProvider.completedLessons}',
-                      label: 'Completed\nLessons',
+              // 5. Sign Out Button
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _confirmSignOut(context),
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text(
+                    'Sign Out',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    foregroundColor:
+                        isDark ? Colors.red.shade300 : Colors.red.shade700,
+                    side: BorderSide(
+                      color: isDark ? Colors.red.shade400 : Colors.red.shade300,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildStatCard(
-                      icon: Icons.quiz_rounded,
-                      value: '${progressProvider.completedQuizzes}',
-                      label: 'Completed\nQuizzes',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildStatCard(
-                      icon: Icons.access_time_rounded,
-                      value: progressProvider.formattedLearningTime,
-                      label: 'Total\nTime',
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 28),
-
-              // 4. Data Structures Progress Section
-              const Text(
-                'Data Structures Progress',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textDark,
                 ),
               ),
-              const SizedBox(height: 12),
-              _buildTopicProgressCard(progressProvider.dataStructuresProgress),
-
-              const SizedBox(height: 24),
-
-              // 5. Algorithms Progress Section
-              const Text(
-                'Algorithms Progress',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textDark,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _buildTopicProgressCard(progressProvider.algorithmsProgress),
-
-              const SizedBox(height: 16),
             ],
           ),
         );
@@ -124,117 +364,53 @@ class ProgressScreen extends StatelessWidget {
     );
   }
 
-  /// Builds the main purple hero card displaying the live circular progress ring.
-  Widget _buildOverallProgressCard() {
-    final double overallProgress = progressProvider.overallProgress;
-    final int percent = (overallProgress * 100).round();
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.primaryPurple,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 76,
-            height: 76,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                CircularProgressIndicator(
-                  value: overallProgress,
-                  strokeWidth: 8,
-                  backgroundColor: Colors.white24,
-                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
-                  strokeCap: StrokeCap.round,
-                ),
-                Center(
-                  child: Text(
-                    '$percent%',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Overall Progress',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'You have completed $percent% of the DSA curriculum. Keep going!',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Builds a compact white statistic card with a soft-purple icon badge.
-  Widget _buildStatCard({
-    required IconData icon,
-    required String value,
-    required String label,
-  }) {
+  Widget _buildMetricTile(
+    BuildContext context,
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
-        child: Column(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppTheme.softPurple,
+                color: color.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(
-                icon,
-                color: AppTheme.primaryPurple,
-                size: 20,
-              ),
+              child: Icon(icon, size: 18, color: color),
             ),
-            const SizedBox(height: 10),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppTheme.textGrey,
-                height: 1.2,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textPrimary(context),
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textSecondary(context),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -243,65 +419,65 @@ class ProgressScreen extends StatelessWidget {
     );
   }
 
-  /// Builds a grouped card listing each topic from a map with its linear progress bar.
-  Widget _buildTopicProgressCard(Map<String, double> topicsMap) {
-    final entries = topicsMap.entries.toList();
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          children: List.generate(entries.length, (index) {
-            final entry = entries[index];
-            final int percent = (entry.value * 100).round();
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: index == entries.length - 1 ? 0 : 16,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        entry.key,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textDark,
-                        ),
-                      ),
-                      Text(
-                        '$percent%',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryPurple,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: entry.value,
-                      minHeight: 8,
-                      backgroundColor: AppTheme.softPurple,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppTheme.primaryPurple,
+  Widget _buildProgressSection(
+    BuildContext context,
+    String heading,
+    Map<String, double> entries,
+    Color barColor,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          heading,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.bold,
+            color: barColor,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ...entries.entries.map((e) {
+          final pct = (e.value * 100).round();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      e.key,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textPrimary(context),
                       ),
                     ),
+                    Text(
+                      '$pct%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary(context),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: e.value,
+                    minHeight: 6,
+                    backgroundColor: barColor.withValues(alpha: 0.16),
+                    valueColor: AlwaysStoppedAnimation<Color>(barColor),
                   ),
-                ],
-              ),
-            );
-          }),
-        ),
-      ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
     );
   }
 }

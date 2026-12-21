@@ -1,16 +1,30 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../core/theme/app_theme.dart';
 import '../models/coding_problem.dart';
 import '../models/roadmap_progress.dart';
+import '../models/study_streak.dart';
 import '../models/topic_lesson.dart';
 import '../repositories/problem_repository.dart';
 
 /// ProgressProvider manages all persistent user learning state synced with
 /// Cloud Firestore (`users/{uid}` and `users/{uid}/submissions/{problemId}`),
-/// including profile display info, topic progress, quiz scores, coding
-/// submissions, and the 4-step DSA Skill Roadmap mastery state.
+/// including profile display info, theme preference, bookmarks, daily study
+/// streak/goal, topic progress, quiz scores, coding drafts, submissions, and
+/// the 4-step DSA Skill Roadmap mastery state.
 class ProgressProvider extends ChangeNotifier {
+  static const Map<String, String> _defaultTopicTitles = {
+    'arrays': 'Arrays',
+    'linked_list': 'Linked List',
+    'stacks': 'Stacks',
+    'trees': 'Trees',
+    'sorting': 'Sorting',
+    'searching': 'Searching',
+    'graphs': 'Graph Algorithms',
+    'dp': 'Dynamic Programming',
+  };
+
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
   final ProblemRepository _problemRepository;
@@ -25,6 +39,7 @@ class ProgressProvider extends ChangeNotifier {
 
   bool _isLoading = true;
   String _userName = 'Learner';
+  bool _isDarkMode = false;
   int _completedLessons = 0;
   int _completedQuizzes = 0;
   int _bestQuizScorePercent = 0;
@@ -33,9 +48,12 @@ class ProgressProvider extends ChangeNotifier {
   String _lastTopicCategory = 'Data Structures';
   bool _freeExploreMode = false;
 
+  StudyStreakSnapshot _studyStreak = const StudyStreakSnapshot();
   Set<String> _passedTopicQuizzes = {};
   Set<String> _readTopicIds = {};
   Set<String> _visualizedTopicIds = {};
+  Set<String> _bookmarkedTopicIds = {};
+  Set<String> _bookmarkedProblemIds = {};
   Map<String, ProblemSubmission> _submissions = {};
 
   final Map<String, double> _dataStructuresProgress = {
@@ -55,6 +73,7 @@ class ProgressProvider extends ChangeNotifier {
   // ==================== GETTERS ====================
 
   bool get isLoading => _isLoading;
+  bool get isDarkMode => _isDarkMode;
 
   /// Display name shown on HomeScreen (Firestore `name` -> Auth displayName -> email prefix).
   String get userName {
@@ -77,6 +96,16 @@ class ProgressProvider extends ChangeNotifier {
   String get lastTopicCategory => _lastTopicCategory;
   bool get freeExploreMode => _freeExploreMode;
 
+  // Daily Study Streak & Goal getters
+  StudyStreakSnapshot get studyStreak => _studyStreak;
+  int get currentStreak => _studyStreak.effectiveStreak(DateTime.now());
+  int get longestStreak => _studyStreak.longestStreak;
+  int get todayActivityCount =>
+      _studyStreak.effectiveTodayCount(DateTime.now());
+  int get dailyGoal => _studyStreak.dailyGoal;
+  double get dailyGoalProgress => _studyStreak.goalProgress(DateTime.now());
+  bool get isDailyGoalMet => _studyStreak.isDailyGoalMet(DateTime.now());
+
   /// Completion ratio (0.0 - 1.0) for the student's most recently practiced topic.
   double get lastTopicProgress {
     return _dataStructuresProgress[_lastTopicTitle] ??
@@ -87,6 +116,9 @@ class ProgressProvider extends ChangeNotifier {
   Set<String> get passedTopicQuizzes => Set.unmodifiable(_passedTopicQuizzes);
   Set<String> get readTopicIds => Set.unmodifiable(_readTopicIds);
   Set<String> get visualizedTopicIds => Set.unmodifiable(_visualizedTopicIds);
+  Set<String> get bookmarkedTopicIds => Set.unmodifiable(_bookmarkedTopicIds);
+  Set<String> get bookmarkedProblemIds =>
+      Set.unmodifiable(_bookmarkedProblemIds);
   Map<String, ProblemSubmission> get submissions =>
       Map.unmodifiable(_submissions);
 
@@ -121,6 +153,12 @@ class ProgressProvider extends ChangeNotifier {
     return '${minutes}m';
   }
 
+  bool isTopicBookmarked(String topicId) =>
+      _bookmarkedTopicIds.contains(topicId);
+
+  bool isProblemBookmarked(String problemId) =>
+      _bookmarkedProblemIds.contains(problemId);
+
   SubmissionStatus statusForProblem(String problemId) =>
       _submissions[problemId]?.status ?? SubmissionStatus.unsolved;
 
@@ -133,7 +171,6 @@ class ProgressProvider extends ChangeNotifier {
 
   // ==================== FIRESTORE SYNC ====================
 
-  /// Resolves a clean fallback display name from FirebaseAuth.
   String _resolveAuthName(User user) {
     final displayName = user.displayName?.trim() ?? '';
     if (displayName.isNotEmpty) return displayName;
@@ -142,11 +179,16 @@ class ProgressProvider extends ChangeNotifier {
     return 'Learner';
   }
 
-  /// Loads the signed-in student's profile summary (`users/{uid}`) and
-  /// per-problem coding submissions (`users/{uid}/submissions`).
+  void _syncThemeNotifier() {
+    AppTheme.themeMode.value =
+        _isDarkMode ? ThemeMode.dark : ThemeMode.light;
+  }
+
   Future<void> loadUserProgress() async {
     final user = _auth.currentUser;
     if (user == null) {
+      _isDarkMode = false;
+      _syncThemeNotifier();
       _isLoading = false;
       notifyListeners();
       return;
@@ -162,6 +204,8 @@ class ProgressProvider extends ChangeNotifier {
         final data = doc.data()!;
         final savedName = (data['name'] as String?)?.trim() ?? '';
         _userName = savedName.isNotEmpty ? savedName : _resolveAuthName(user);
+        _isDarkMode = (data['isDarkMode'] as bool?) ?? false;
+        _syncThemeNotifier();
 
         _completedLessons = (data['completedLessons'] as num?)?.toInt() ?? 0;
         _completedQuizzes = (data['completedQuizzes'] as num?)?.toInt() ?? 0;
@@ -173,11 +217,16 @@ class ProgressProvider extends ChangeNotifier {
         _lastTopicCategory =
             (data['lastTopicCategory'] as String?) ?? 'Data Structures';
 
+        _studyStreak = StudyStreakCalculator.fromMap(data);
         _passedTopicQuizzes =
             Set<String>.from(data['passedTopicQuizzes'] ?? const []);
         _readTopicIds = Set<String>.from(data['readTopicIds'] ?? const []);
         _visualizedTopicIds =
             Set<String>.from(data['visualizedTopicIds'] ?? const []);
+        _bookmarkedTopicIds =
+            Set<String>.from(data['bookmarkedTopicIds'] ?? const []);
+        _bookmarkedProblemIds =
+            Set<String>.from(data['bookmarkedProblemIds'] ?? const []);
 
         final dsMap = data['dataStructuresProgress'];
         if (dsMap is Map) {
@@ -212,7 +261,6 @@ class ProgressProvider extends ChangeNotifier {
     }
   }
 
-  /// Persists the current dashboard progress summary to `users/{uid}`.
   Future<void> _saveToFirestore() async {
     final user = _auth.currentUser;
     if (user == null) return;
@@ -221,6 +269,7 @@ class ProgressProvider extends ChangeNotifier {
       await _firestore.collection('users').doc(user.uid).set({
         'name': userName,
         'email': user.email ?? '',
+        'isDarkMode': _isDarkMode,
         'completedLessons': _completedLessons,
         'completedQuizzes': _completedQuizzes,
         'bestQuizScorePercent': _bestQuizScorePercent,
@@ -233,6 +282,9 @@ class ProgressProvider extends ChangeNotifier {
         'passedTopicQuizzes': _passedTopicQuizzes.toList(),
         'readTopicIds': _readTopicIds.toList(),
         'visualizedTopicIds': _visualizedTopicIds.toList(),
+        'bookmarkedTopicIds': _bookmarkedTopicIds.toList(),
+        'bookmarkedProblemIds': _bookmarkedProblemIds.toList(),
+        ..._studyStreak.toMap(),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (e) {
@@ -240,9 +292,55 @@ class ProgressProvider extends ChangeNotifier {
     }
   }
 
+  void _recordStreakActivity() {
+    _studyStreak =
+        StudyStreakCalculator.recordActivity(_studyStreak, DateTime.now());
+  }
+
+  // ==================== PREFERENCES & BOOKMARKS ====================
+
+  /// Toggles Light/Dark theme across the whole app and persists to Firestore.
+  void toggleDarkMode(bool enabled) {
+    if (_isDarkMode == enabled) return;
+    _isDarkMode = enabled;
+    _syncThemeNotifier();
+    notifyListeners();
+    _saveToFirestore();
+  }
+
+  /// Updates the student's daily study activity goal (clamped to 1..10).
+  void setDailyGoal(int goal) {
+    final safeGoal = goal.clamp(1, 10);
+    if (_studyStreak.dailyGoal == safeGoal) return;
+    _studyStreak = _studyStreak.copyWith(dailyGoal: safeGoal);
+    notifyListeners();
+    _saveToFirestore();
+  }
+
+  /// Saves or removes a topic from the student's revision bookmarks.
+  void toggleTopicBookmark(String topicId) {
+    if (_bookmarkedTopicIds.contains(topicId)) {
+      _bookmarkedTopicIds.remove(topicId);
+    } else {
+      _bookmarkedTopicIds.add(topicId);
+    }
+    notifyListeners();
+    _saveToFirestore();
+  }
+
+  /// Saves or removes a coding problem from the student's revision bookmarks.
+  void toggleProblemBookmark(String problemId) {
+    if (_bookmarkedProblemIds.contains(problemId)) {
+      _bookmarkedProblemIds.remove(problemId);
+    } else {
+      _bookmarkedProblemIds.add(problemId);
+    }
+    notifyListeners();
+    _saveToFirestore();
+  }
+
   // ==================== LEARNING ACTIONS ====================
 
-  /// Toggles whether prerequisite locks are bypassed on the DSA Skill Roadmap.
   void toggleFreeExploreMode(bool enabled) {
     if (_freeExploreMode == enabled) return;
     _freeExploreMode = enabled;
@@ -253,6 +351,7 @@ class ProgressProvider extends ChangeNotifier {
   void markTopicTheoryRead(String topicId) {
     if (_readTopicIds.contains(topicId)) return;
     _readTopicIds.add(topicId);
+    _recordStreakActivity();
     notifyListeners();
     _saveToFirestore();
   }
@@ -280,18 +379,20 @@ class ProgressProvider extends ChangeNotifier {
       _algorithmsProgress[topic] = (current + 0.25).clamp(0.0, 1.0);
     }
 
+    _recordStreakActivity();
     notifyListeners();
     _saveToFirestore();
   }
 
   /// Marks Step 3 (Quiz) progress when a student finishes a Practice quiz.
-  /// Awards higher mastery boosts for Medium and Hard difficulty tiers and
-  /// records passed topic IDs when scoring >= 60%.
+  /// Credits only the tested topic when `topicId` is provided; awards a smaller
+  /// across-the-board boost only for mixed "All Topics" quizzes.
   void recordQuizCompletion({
     required int score,
     required int total,
     String difficultyLabel = 'All',
     String? topicId,
+    String? topicTitle,
   }) {
     if (total == 0) return;
     _completedQuizzes++;
@@ -303,29 +404,77 @@ class ProgressProvider extends ChangeNotifier {
     }
 
     if (score / total >= 0.6) {
-      if (topicId != null && topicId.isNotEmpty) {
-        _passedTopicQuizzes.add(topicId);
-      }
-
       final double boost = difficultyLabel == 'Hard'
           ? 0.25
           : (difficultyLabel == 'Medium' ? 0.18 : 0.12);
 
-      for (final key in _dataStructuresProgress.keys) {
-        _dataStructuresProgress[key] =
-            (_dataStructuresProgress[key]! + boost).clamp(0.0, 1.0);
-      }
-      for (final key in _algorithmsProgress.keys) {
-        _algorithmsProgress[key] =
-            (_algorithmsProgress[key]! + boost).clamp(0.0, 1.0);
+      if (topicId != null && topicId.isNotEmpty) {
+        _passedTopicQuizzes.add(topicId);
+        final resolvedTitle = (topicTitle != null && topicTitle.isNotEmpty)
+            ? topicTitle
+            : _defaultTopicTitles[topicId];
+
+        if (resolvedTitle != null) {
+          _lastTopicTitle = resolvedTitle;
+          if (_dataStructuresProgress.containsKey(resolvedTitle)) {
+            _lastTopicCategory = 'Data Structures';
+            _dataStructuresProgress[resolvedTitle] =
+                (_dataStructuresProgress[resolvedTitle]! + boost)
+                    .clamp(0.0, 1.0);
+          } else if (_algorithmsProgress.containsKey(resolvedTitle)) {
+            _lastTopicCategory = 'Algorithms';
+            _algorithmsProgress[resolvedTitle] =
+                (_algorithmsProgress[resolvedTitle]! + boost).clamp(0.0, 1.0);
+          }
+        }
+      } else {
+        final double mixedBoost = boost * 0.5;
+        for (final key in _dataStructuresProgress.keys) {
+          _dataStructuresProgress[key] =
+              (_dataStructuresProgress[key]! + mixedBoost).clamp(0.0, 1.0);
+        }
+        for (final key in _algorithmsProgress.keys) {
+          _algorithmsProgress[key] =
+              (_algorithmsProgress[key]! + mixedBoost).clamp(0.0, 1.0);
+        }
       }
     }
 
+    _recordStreakActivity();
     notifyListeners();
     _saveToFirestore();
   }
 
-  /// Marks Step 4 (Code) progress by saving the student's code draft and
+  /// Auto-saves a student's work-in-progress code draft without incrementing
+  /// `attemptsCount` or downgrading a previously solved problem.
+  Future<void> saveCodeDraft({
+    required CodingProblem problem,
+    required String language,
+    required String code,
+    bool notify = true,
+  }) async {
+    final existing = _submissions[problem.id];
+    if (existing != null &&
+        existing.language == language &&
+        existing.lastCode == code) {
+      return;
+    }
+
+    final updated = ProblemSubmission(
+      problemId: problem.id,
+      status: existing?.status ?? SubmissionStatus.unsolved,
+      language: language,
+      lastCode: code,
+      runtimeMs: existing?.runtimeMs ?? 0,
+      attemptsCount: existing?.attemptsCount ?? 0,
+    );
+
+    _submissions[problem.id] = updated;
+    if (notify) notifyListeners();
+    await _problemRepository.saveSubmission(updated);
+  }
+
+  /// Marks Step 4 (Code) progress by saving the student's code submission and
   /// verdict to `users/{uid}/submissions/{problemId}`.
   Future<void> recordProblemSubmission({
     required CodingProblem problem,
@@ -368,6 +517,7 @@ class ProgressProvider extends ChangeNotifier {
       }
     }
 
+    _recordStreakActivity();
     notifyListeners();
     await _problemRepository.saveSubmission(updated);
     await _saveToFirestore();
